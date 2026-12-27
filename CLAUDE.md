@@ -1,0 +1,53 @@
+@AGENTS.md
+
+# Personal Space
+
+A notes app that helps people discover what they never knew they knew. Echo, a blue furry cube, is its mascot and voice.
+Next.js 16 (App Router), React 19, Tailwind 4, zustand, BlockNote, MongoDB Atlas, Gemini embeddings.
+
+## Read before working on
+
+| Topic | File |
+| --- | --- |
+| What the product is, its features and what is missing | `docs/product.md` |
+| How the code fits together | `docs/architecture.md` |
+| Collections, indexes, sync | `docs/database.md` |
+| Embeddings, search, relations, Echo's answers | `docs/ai-system.md` |
+| Why things are the way they are | `docs/decisions.md` |
+| Colours, type, spacing, components | `DESIGN-notion.md` |
+
+## Keep the docs true
+
+Updating these files is part of every change, not a follow-up. Before finishing a task:
+
+1. Update each file above that the change made wrong or incomplete. If none, leave them alone.
+2. Add an entry to `docs/decisions.md` when a choice had real alternatives, or replaced an earlier one.
+3. Move finished items out of "Not built yet" in `docs/product.md`, and add new known gaps.
+4. In the final message, name the docs that changed.
+
+Write what is true now, not a history (only `decisions.md` keeps history). State each fact in one file and link to it from
+others. Keep each file readable in a few minutes: replace old text rather than appending. Never put secrets or people's
+notes in them. Create a new file only when a topic no longer fits an existing one, and add it to the table.
+
+## Commands
+
+```bash
+npm run dev                         # http://localhost:3000
+npm run lint && npx tsc --noEmit    # after every change
+npm run check:ui                    # main flows in installed Chrome, needs the app running
+npm run check:search                # search end to end, needs the app running
+npm run search:indexes              # state of the Atlas search indexes (-- --create makes them)
+npm run embeddings:backfill         # embeds notes with a missing or outdated vector
+```
+
+Both checks take a URL: `npm run check:ui -- http://localhost:3100`.
+
+## Rules
+
+- Anything secret or using MongoDB or Gemini lives in `src/server` and starts with `import "server-only"`.
+- The user id comes from the session (`respondTo`), never from a request. Every query on user data filters by `userId`.
+- Change notes only through `src/lib/store.ts`, and never in place. Sync and relations notice changes by reference.
+- Colours and shadows come from the tokens in `src/app/globals.css`. Check both light and dark.
+- Moving artwork needs a still version for people who prefer reduced motion.
+- Test interface changes in `npm run dev` as well as a build. React mounts twice in dev, which has hidden a bug before.
+- `check:ui` saves real guests to the configured database. Point `MONGODB_DB` at a scratch database when running it.

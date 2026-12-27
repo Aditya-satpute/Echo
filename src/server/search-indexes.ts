@@ -5,7 +5,7 @@ import { DIMENSIONS } from "./embedding";
 export const TEXT_INDEX = "notes_text";
 export const VECTOR_INDEX = "notes_vector";
 
-/** Both go on the `notes` collection. README.md has the same JSON for the Atlas website. */
+/** Both go on the `notes` collection. `npm run search:indexes` prints or creates what is missing. */
 export const SEARCH_INDEXES: (SearchIndexDescription & { name: string })[] = [
   {
     name: TEXT_INDEX,
