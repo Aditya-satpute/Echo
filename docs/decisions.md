@@ -2,6 +2,41 @@
 
 Newest first. Each says what was chosen, why, and what it costs. If one is replaced, mark it "Replaced by" and keep it.
 
+## 2026-12-27: Echo may talk normally, and each part says where it comes from
+
+Every sentence used to need a quote, so "who are you" and "list my folders" failed. Now only claims about the person need one.
+General knowledge is allowed when asked for, and labelled. This loosens the earlier "strictly from notes" rule. **Cost:** Echo's
+own talk is held back by the prompt, not by a check.
+
+## 2026-12-27: Echo answers without the database
+
+When Atlas was unreachable, every question fell back to word matching. The notes are in the browser anyway, so it now sends the
+useful ones for Gemini to answer from. **Cost:** a route without a session. It is limited, and refuses while the database works.
+
+## 2026-12-27: Echo must prove each point with an exact quote
+
+Asking a model to stay with the notes is not enough, so code checks every quote against what was sent and removes the rest.
+**Cost:** answers arrive whole rather than word by word, and a fair point with a sloppy quote can be lost.
+
+## 2026-12-27: Memory is a summary that points to messages
+
+Summaries lose details and can't be trusted as evidence. Statements carry the id of the message they came from, and Echo
+reads and quotes that message. Everything but notes and messages can be rebuilt.
+
+## 2026-12-27: Long notes and past exchanges share one collection
+
+`passages` holds both, because the free Atlas tier allows three search indexes in all. Short notes keep only their own
+vector, so most notes are not paid for twice.
+
+## 2026-12-27: Read 12,000 tokens, not a million
+
+The model would take far more, but a tight selection is cheaper, faster and keeps attention on what matters.
+
+## 2026-12-27: gemini-3.5-flash-lite, with a second model behind it
+
+Of the current models we tried, it was the one that answered reliably, in about two seconds. Larger ones were overloaded.
+**Cost:** less subtle answers. Change `GEMINI_CHAT_MODEL` and run `check:echo` to compare.
+
 ## 2026-12-27: Docs are part of every change
 
 `CLAUDE.md` says which files to update and when. Each fact lives in one file, so there is one place to correct.
@@ -24,7 +59,7 @@ doing it in Next.js lets one search answer when the other fails. Requested: no L
 ## 2026-12-27: One 768-dimension vector per note, stored on the note
 
 The smallest recommended size: a quarter of the storage of the full 3,072 for little loss. One document means a note and its
-vector can't drift apart. **Cost:** long notes are only partly covered until there are chunks.
+vector can't drift apart. Long notes have since gained `passages` as well.
 
 ## 2026-12-27: Embed after saving, with the queue on the note itself
 

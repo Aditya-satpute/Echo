@@ -1,31 +1,13 @@
 import "server-only";
 import type { ObjectId } from "mongodb";
 import { blocksToLinks, blocksToText } from "@/lib/blocks";
-import type { Folder, Note, StoredBlock } from "@/lib/types";
+import type { Folder, Note, StoredBlock, Thread } from "@/lib/types";
 import { database, type FolderDoc, type NoteDoc } from "./db";
 import { hashOf, sourceOf } from "./embedding";
 import { HttpError } from "./http";
-
-type Fields = Record<string, unknown>;
-
-function fieldsOf(value: unknown): Fields {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "Expected an object.");
-  return value as Fields;
-}
-
-const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
-const id = (value: unknown) => (typeof value === "string" && /^[\w-]{1,64}$/.test(value) ? value : null);
-
-function idOf(value: string) {
-  const known = id(value);
-  if (!known) throw new HttpError(400, "That id is not valid.");
-  return known;
-}
-
-function date(value: unknown) {
-  const at = typeof value === "number" ? new Date(value) : null;
-  return at && !Number.isNaN(at.getTime()) ? at : null;
-}
+import { date, fieldsOf, id, idOf, text } from "./input";
+import { deletePassages, savePassages } from "./passages";
+import { readThreads } from "./threads";
 
 /** Saves a note as the browser has it, and queues a new vector only if its words changed. */
 export async function saveNote(userId: ObjectId, noteId: string, body: unknown) {
@@ -83,11 +65,13 @@ export async function saveNote(userId: ObjectId, noteId: string, body: unknown) 
     ],
     { upsert: true },
   );
+  await savePassages(userId, { id: key.id, ...note });
 }
 
 export async function deleteNote(userId: ObjectId, noteId: string) {
   const { notes } = await database();
   await notes.deleteOne({ userId, id: idOf(noteId) });
+  await deletePassages(userId, "note", noteId);
 }
 
 export async function saveFolder(userId: ObjectId, folderId: string, body: unknown) {
@@ -115,13 +99,14 @@ export async function deleteFolder(userId: ObjectId, folderId: string) {
 }
 
 /** Everything a browser needs to start from what the account already holds. */
-export async function readLibrary(userId: ObjectId): Promise<{ notes: Note[]; folders: Folder[] }> {
+export async function readLibrary(userId: ObjectId): Promise<{ notes: Note[]; folders: Folder[]; threads: Thread[] }> {
   const { notes, folders } = await database();
-  const [noteDocs, folderDocs] = await Promise.all([
+  const [noteDocs, folderDocs, threads] = await Promise.all([
     notes.find({ userId }, { projection: { embedding: 0 } }).toArray(),
     folders.find({ userId }).toArray(),
+    readThreads(userId),
   ]);
-  return { notes: noteDocs.map(toNote), folders: folderDocs.map(toFolder) };
+  return { notes: noteDocs.map(toNote), folders: folderDocs.map(toFolder), threads };
 }
 
 function toNote(doc: Omit<NoteDoc, "embedding">): Note {

@@ -1,6 +1,6 @@
 import "server-only";
 import { MongoClient, type Binary, type Db, type ObjectId } from "mongodb";
-import type { Folder, Note } from "@/lib/types";
+import type { Folder, Message, Note, Thread } from "@/lib/types";
 import { env } from "./env";
 
 export interface UserDoc {
@@ -58,6 +58,60 @@ export interface FolderDoc extends Stored<Folder, "createdAt"> {
   syncedAt: Date;
 }
 
+/** A piece of text with its own vector: part of a long note, or one exchange in a discussion. Can be rebuilt. */
+export interface PassageDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  kind: "note" | "exchange";
+  /** The note or discussion it belongs to. */
+  parentId: string;
+  /** Position in the note, or the id of the person's message. */
+  key: string;
+  title: string;
+  tags: string[];
+  text: string;
+  trashed: boolean;
+  /** When it was written or said. */
+  at: Date;
+  embedding: Embedding;
+}
+
+export interface Statement {
+  /** The message it was said in, so it can always be checked. */
+  messageId: string;
+  text: string;
+}
+
+/** What Echo keeps of the part of a discussion it no longer reads word for word. Rebuilt from messages at any time. */
+export interface Memory {
+  summary: string;
+  statements: Statement[];
+  openQuestions: string[];
+  /** Notes quoted in that part. */
+  noteIds: string[];
+  /** Everything up to and including this moment is covered. */
+  through: Date;
+  updatedAt: Date;
+}
+
+export interface ThreadDoc extends Stored<Omit<Thread, "messages">, "createdAt" | "updatedAt"> {
+  _id: ObjectId;
+  userId: ObjectId;
+  syncedAt: Date;
+  topics?: string[];
+  memory?: Memory;
+  /** Held while Echo is answering, so two tabs can't start two answers. */
+  replying?: { lease: string; until: Date };
+}
+
+export interface MessageDoc extends Stored<Message, "at"> {
+  _id: ObjectId;
+  userId: ObjectId;
+  threadId: string;
+  /** On Echo's answers: the message being answered. */
+  replyTo?: string;
+}
+
 function collectionsOf(db: Db) {
   return {
     db,
@@ -65,11 +119,14 @@ function collectionsOf(db: Db) {
     sessions: db.collection<SessionDoc>("sessions"),
     notes: db.collection<NoteDoc>("notes"),
     folders: db.collection<FolderDoc>("folders"),
+    passages: db.collection<PassageDoc>("passages"),
+    threads: db.collection<ThreadDoc>("threads"),
+    messages: db.collection<MessageDoc>("messages"),
   };
 }
 
 /** Ordinary indexes. Search indexes are separate: see search-indexes.ts. */
-async function ensureIndexes({ users, sessions, notes, folders }: ReturnType<typeof collectionsOf>) {
+async function ensureIndexes({ users, sessions, notes, folders, passages, threads, messages }: ReturnType<typeof collectionsOf>) {
   await Promise.all([
     users.createIndex(
       { "accounts.provider": 1, "accounts.subject": 1 },
@@ -80,7 +137,20 @@ async function ensureIndexes({ users, sessions, notes, folders }: ReturnType<typ
     // Note ids come from the browser and sample notes share theirs, so an id is only unique within a user.
     notes.createIndex({ userId: 1, id: 1 }, { unique: true }),
     notes.createIndex({ "embedding.status": 1, trashed: 1, "embedding.retryAt": 1 }),
+    notes.createIndex({ userId: 1, links: 1 }),
+    notes.createIndex({ userId: 1, trashed: 1, updatedAt: -1 }),
     folders.createIndex({ userId: 1, id: 1 }, { unique: true }),
+    passages.createIndex({ userId: 1, kind: 1, parentId: 1, key: 1 }, { unique: true }),
+    passages.createIndex({ "embedding.status": 1, trashed: 1, "embedding.retryAt": 1 }),
+    threads.createIndex({ userId: 1, id: 1 }, { unique: true }),
+    messages.createIndex({ userId: 1, threadId: 1, id: 1 }, { unique: true }),
+    messages.createIndex({ userId: 1, threadId: 1, at: 1 }),
+    // One answer per question, however often it is asked for.
+    messages.createIndex(
+      { userId: 1, threadId: 1, replyTo: 1 },
+      { unique: true, partialFilterExpression: { replyTo: { $exists: true } } },
+    ),
+    messages.createIndex({ userId: 1, replyTo: 1, at: 1 }, { partialFilterExpression: { replyTo: { $exists: true } } }),
   ]);
 }
 
@@ -98,12 +168,45 @@ async function connect() {
 }
 
 // On globalThis, because hot reload would otherwise open a new pool on every edit.
-const shared = globalThis as { echoDb?: ReturnType<typeof connect> };
+const shared = globalThis as { echoDb?: ReturnType<typeof connect>; echoDbRetryAt?: number };
 
+/** How long to wait after a failure before trying again. */
+const PAUSE = 15_000;
+
+function attempt() {
+  const connecting = connect();
+  connecting.then(
+    () => {
+      shared.echoDb = connecting;
+      shared.echoDbRetryAt = undefined;
+    },
+    (error) => {
+      shared.echoDbRetryAt = Date.now() + PAUSE;
+      console.error(
+        "MongoDB can't be reached. If the message mentions an SSL alert, add this computer's IP address in Atlas under Network Access.",
+        error instanceof Error ? error.message : error,
+      );
+    },
+  );
+  return connecting;
+}
+
+/** After a failure, requests fail at once while a new attempt runs behind them, so nobody waits for a timeout twice. */
 export function database() {
-  shared.echoDb ??= connect().catch((error) => {
-    shared.echoDb = undefined; // Try again on the next request.
-    throw error;
-  });
+  if (!shared.echoDb) shared.echoDb = attempt();
+  else if (shared.echoDbRetryAt && Date.now() > shared.echoDbRetryAt) {
+    shared.echoDbRetryAt = undefined;
+    void attempt();
+  }
   return shared.echoDb;
+}
+
+export async function isReachable() {
+  try {
+    const { db } = await database();
+    await db.command({ ping: 1 }, { timeoutMS: 5000 });
+    return true;
+  } catch {
+    return false;
+  }
 }

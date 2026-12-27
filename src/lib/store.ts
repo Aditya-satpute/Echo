@@ -24,7 +24,8 @@ interface Store extends Data {
   renameFolder: (id: string, name: string) => void;
   trashFolder: (id: string) => void;
   createThread: () => string;
-  addMessage: (threadId: string, message: Omit<Message, "id" | "at">) => void;
+  /** Returns the id. Pass `id` and `at` for a message the server has already stored. */
+  addMessage: (threadId: string, message: Omit<Message, "id" | "at"> & Partial<Pick<Message, "id" | "at">>) => string;
   deleteThread: (id: string) => void;
   clearSamples: () => void;
 }
@@ -180,11 +181,12 @@ export const useStore = create<Store>()(
         return id;
       },
 
-      addMessage: (threadId, message) =>
+      addMessage: (threadId, message) => {
+        const id = message.id ?? newId();
         set(({ threads }) => {
           const thread = threads[threadId];
-          if (!thread) return {};
-          const now = Date.now();
+          if (!thread || thread.messages.some((known) => known.id === id)) return {};
+          const now = message.at ?? Date.now();
           const untitled = !thread.messages.some(({ from }) => from === "you");
           return {
             threads: {
@@ -192,12 +194,14 @@ export const useStore = create<Store>()(
               [threadId]: {
                 ...thread,
                 title: untitled && message.from === "you" ? message.text.slice(0, 60) : thread.title,
-                messages: [...thread.messages, { ...message, id: newId(), at: now }],
+                messages: [...thread.messages, { ...message, id, at: now }],
                 updatedAt: now,
               },
             },
           };
-        }),
+        });
+        return id;
+      },
 
       deleteThread: (id) => set(({ threads }) => ({ threads: without(threads, id) })),
 

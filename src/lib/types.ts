@@ -35,17 +35,25 @@ export interface Note {
 }
 
 export interface Quote {
+  /** Empty when the words come from another discussion. */
   noteId: string;
   excerpt: string;
+  /** The title when it was quoted. */
+  title?: string;
+  /** The discussion it was said in. */
+  threadId?: string;
 }
 
 export interface Message {
   id: string;
   from: "echo" | "you";
+  /** In Echo's answers, [1] refers to the first quote, [2] to the second. */
   text: string;
   quotes?: Quote[];
   /** A closing question from Echo, set apart from the answer. */
   question?: string;
+  /** Some of the answer is general knowledge rather than the person's own. */
+  outside?: boolean;
   at: number;
 }
 

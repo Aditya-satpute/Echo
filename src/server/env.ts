@@ -14,4 +14,13 @@ export const env = {
   mongoDb: () => required("MONGODB_DB"),
   geminiKey: () => required("GEMINI_API_KEY"),
   embeddingModel: () => read("GEMINI_EMBEDDING_MODEL") ?? "gemini-embedding-001",
+  /** Answers, rewrites questions and summarises. The second one steps in when the first is overloaded. */
+  chatModels: () => [
+    read("GEMINI_CHAT_MODEL") ?? "gemini-3.5-flash-lite",
+    read("GEMINI_FALLBACK_MODEL") ?? "gemini-3.1-flash-lite",
+  ],
+  /** The most tokens one answer may read. Models allow far more, but long prompts cost more and dilute attention. */
+  contextTokens: () => Number(read("ECHO_CONTEXT_TOKENS")) || 12_000,
+  /** Replies one person may ask for in a day. */
+  dailyReplies: () => Number(read("ECHO_DAILY_REPLIES")) || 300,
 };

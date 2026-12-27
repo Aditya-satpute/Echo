@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { Binary, type Filter, type ObjectId } from "mongodb";
+import { Binary, type Collection, type Filter, type ObjectId } from "mongodb";
 import type { Note } from "@/lib/types";
-import { database, type NoteDoc } from "./db";
+import { database, type NoteDoc, type PassageDoc } from "./db";
 import { env } from "./env";
 import { embedTexts, GeminiError, MAX_BATCH } from "./gemini";
 
@@ -10,7 +10,7 @@ import { embedTexts, GeminiError, MAX_BATCH } from "./gemini";
 export const DIMENSIONS = 768;
 /** Raise this when `sourceOf` changes, then run the backfill. */
 export const VERSION = 1;
-/** Gemini reads about 2,048 tokens per text and ignores the rest. Chunking is what will lift this. */
+/** Gemini reads about 2,048 tokens per text and ignores the rest. Longer notes also get passages: see passages.ts. */
 const MAX_CHARS = 8000;
 
 /** Vectors are only comparable within one space, so search filters on it. */
@@ -24,54 +24,67 @@ export function sourceOf(note: Pick<Note, "title" | "tags" | "text">) {
 
 export const hashOf = (source: string) => createHash("sha256").update(source).digest("hex");
 
+type Embeddable = Pick<NoteDoc & PassageDoc, "_id" | "userId" | "title" | "tags" | "text" | "trashed" | "embedding">;
+
+/** Notes and passages wait in the same way, each on its own document. */
+async function queues() {
+  const { notes, passages } = await database();
+  return [notes, passages] as unknown as Collection<Embeddable>[];
+}
+
 /**
- * Embeds notes that are waiting, a batch at a time, and stops at the first failure.
+ * Embeds what is waiting, a batch at a time, and stops at the first failure.
  * Used after a save (one user) and by the backfill (everyone). Safe to run more than once at a time.
  */
 export async function embedPending(options: { userId?: ObjectId; onBatch?: (done: number) => void } = {}) {
-  const { notes } = await database();
   let embedded = 0;
+  for (const queue of await queues()) {
+    const result = await drain(queue, options, (count) => options.onBatch?.((embedded += count)));
+    if (result) return { embedded, error: result.error };
+  }
+  return { embedded };
+}
+
+async function drain(queue: Collection<Embeddable>, options: { userId?: ObjectId }, onBatch: (count: number) => void) {
   for (;;) {
     const lease = randomUUID();
-    const waiting: Filter<NoteDoc> = {
+    const waiting: Filter<Embeddable> = {
       ...(options.userId && { userId: options.userId }),
       "embedding.status": "pending",
       trashed: false,
       "embedding.retryAt": { $lte: new Date() },
     };
-    const found = await notes.find(waiting, { projection: { _id: 1 } }).limit(MAX_BATCH / 2).toArray();
-    if (!found.length) return { embedded };
+    const found = await queue.find(waiting, { projection: { _id: 1 } }).limit(MAX_BATCH / 2).toArray();
+    if (!found.length) return;
     // Take them under a lease, so two workers do not pay for the same note. It expires if this one dies.
-    await notes.updateMany(
+    await queue.updateMany(
       { ...waiting, _id: { $in: found.map(({ _id }) => _id) } },
       { $set: { "embedding.lease": lease, "embedding.retryAt": new Date(Date.now() + 60_000) } },
     );
-    const batch = await notes
+    const batch = await queue
       .find({ "embedding.lease": lease }, { projection: { title: 1, tags: 1, text: 1, embedding: 1 } })
       .toArray();
     if (!batch.length) continue;
 
     try {
-      await embedBatch(batch);
-      embedded += batch.length;
-      options.onBatch?.(embedded);
+      await embedBatch(queue, batch);
+      onBatch(batch.length);
     } catch (error) {
-      await postpone(batch, error);
-      return { embedded, error };
+      await postpone(queue, batch, error);
+      return { error };
     }
   }
 }
 
-type Waiting = Pick<NoteDoc, "_id" | "title" | "tags" | "text" | "embedding">;
+type Waiting = Pick<Embeddable, "_id" | "title" | "tags" | "text" | "embedding">;
 
-async function embedBatch(batch: Waiting[]) {
-  const { notes } = await database();
+async function embedBatch(queue: Collection<Embeddable>, batch: Waiting[]) {
   const vectors = await embedTexts(batch.map(sourceOf), {
     task: "RETRIEVAL_DOCUMENT",
     dimensions: DIMENSIONS,
     timeoutMs: 30_000,
   });
-  await notes.bulkWrite(
+  await queue.bulkWrite(
     batch.map((note, index) => ({
       updateOne: {
         // If the note changed meanwhile its hash did too. Leave it pending for the next round.
@@ -98,11 +111,10 @@ async function embedBatch(batch: Waiting[]) {
 }
 
 /** Tries again later: after 30 seconds, then a minute, up to an hour. */
-async function postpone(batch: Waiting[], error: unknown) {
-  const { notes } = await database();
+async function postpone(queue: Collection<Embeddable>, batch: Waiting[], error: unknown) {
   const reason = error instanceof GeminiError ? `Gemini ${error.status}: ${error.message}` : String(error);
   console.error("Embedding postponed.", reason);
-  await notes.bulkWrite(
+  await queue.bulkWrite(
     batch.map(({ _id, embedding }) => ({
       updateOne: {
         filter: { _id, "embedding.lease": embedding.lease },
@@ -118,23 +130,36 @@ async function postpone(batch: Waiting[], error: unknown) {
   );
 }
 
-/** Queues every note whose vector is missing or from another model, size or version. */
+/** Queues every note and passage whose vector is missing or from another model, size or version. */
 export async function queueOutdated() {
-  const { notes } = await database();
-  const outdated = await notes
+  let queuedNow = 0;
+  for (const queue of await queues()) queuedNow += await requeue(queue);
+  return queuedNow;
+}
+
+async function requeue(queue: Collection<Embeddable>) {
+  const outdated = await queue
     .find(
       { $or: [{ embedding: { $exists: false } }, { "embedding.status": "ready", "embedding.space": { $ne: currentSpace() } }, { "embedding.status": "pending" }] },
       { projection: { title: 1, tags: 1, text: 1 } },
     )
     .toArray();
   if (!outdated.length) return 0;
-  await notes.bulkWrite(
+  await queue.bulkWrite(
     outdated.map((note) => ({
       updateOne: { filter: { _id: note._id }, update: { $set: queued(sourceOf(note)) } },
     })),
   );
   return outdated.length;
 }
+
+/** The state of something that has just been written. */
+export const waiting = (source: string) => ({
+  status: source ? ("pending" as const) : ("empty" as const),
+  sourceHash: hashOf(source),
+  attempts: 0,
+  retryAt: new Date(),
+});
 
 const queued = (source: string) => ({
   "embedding.status": source ? ("pending" as const) : ("empty" as const),

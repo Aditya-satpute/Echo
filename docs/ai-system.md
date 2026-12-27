@@ -4,9 +4,50 @@
 | --- | --- | --- |
 | Search | Keywords and meaning, merged | Gemini embeddings |
 | Relations, "connections you haven't made" | Shared words (TF-IDF) | No |
-| Echo's topics, questions and answers | Templates around quotes from the notes | No |
+| Echo's answers and memory | Retrieval from notes and discussions, then an LLM | Gemini |
+| Echo's topics on Home and Discussion | Templates around quotes from the notes | No |
 
-There is no LLM yet. Echo's "thinking" pause is only there so its animation can be seen.
+## How Echo answers
+
+`src/server/echo/reply.ts` runs these in order. Each is its own file.
+
+1. **Plan** (`plan.ts`): Gemini rewrites a follow-up so it stands alone, suggests up to three searches and says whether
+   earlier messages matter. A clear first question skips this. If it fails, the person's own words are searched.
+2. **Retrieve** (`retrieve.ts`): hybrid search for each wording, notes just quoted, recent notes if the question is about a
+   period, and past exchanges. Then one step of relations: links and near neighbours of the best three notes, four at most.
+   Everything is read again from the database, so edits and deletions count at once. Repeats are removed (`evidence.ts`).
+3. **Context** (`context.ts`): the Context Manager fills a token budget. Each part has a guaranteed share (notes 40%,
+   conversation 20%, the library 12%, background and past discussions 10% each, related 8%) and unused room passes on.
+   The library (`src/lib/library.ts`) lists every folder, tag and count with note titles, so Echo can answer about the app itself. The most useful goes in
+   first: fit counts most, then importance, then freshness. Long texts are cut around what matters.
+4. **Write** (`write.ts`): Gemini answers in parts, and says where each comes from.
+5. **Check** (`ground.ts`): each part is checked by its basis. If any part fails, Echo tries once more.
+
+| Basis | For | Check |
+| --- | --- | --- |
+| `notes` | Anything about the person | An exact quote from a source that was sent, and no numbers of its own. Carries citations |
+| `app` | Folders, tags, titles, counts | Its numbers must be in what was sent |
+| `talk` | Who Echo is, greetings, sympathy, "your notes don't mention it" | Its numbers must be in what was sent |
+| `general` | Common knowledge, when asked for | None, but the answer is labelled as not from the notes |
+
+**Tokens.** The budget is `ECHO_CONTEXT_TOKENS` or 90% of the model's published limit less the answer, whichever is smaller.
+Our estimate runs slightly high. When it comes near the budget, Gemini's own count decides.
+
+**Failures.** Each try has a time limit: first model, second model, first again. If the database can't be
+reached, the browser sends the last messages, up to 12 notes found by words and the library to `/api/echo` (`direct.ts`), which
+skips steps 1 and 2 and has no memory of other discussions. If Gemini fails too, the browser quotes notes by words and says so.
+
+Each answer logs one line, `echo.reply`: timings, tokens per part, what was left out, parts dropped. Never any text.
+
+## What Echo remembers
+
+- **The last 8 messages**, word for word, and any older ones not yet summarised.
+- **The rest of the discussion** as `memory`, updated after an answer once 6 older messages are waiting. Statements are
+  kept by our code and only removed if Gemini names them as outdated, so rewriting the summary can't lose them. When a
+  statement matters, Echo reads the original message, which it can quote.
+- **Every exchange, in every discussion**, as a passage with a vector. It is found like a note, when it fits the question.
+
+Memory is only included when the plan says the question depends on it.
 
 ## Embeddings
 
@@ -17,7 +58,8 @@ There is no LLM yet. Echo's "thinking" pause is only there so its animation can 
 3. A failure leaves them queued: 30 seconds, then doubling up to an hour. The next save or search picks them up.
 
 Model `gemini-embedding-001`, 768 dimensions. Notes use the task type `RETRIEVAL_DOCUMENT` and questions
-`RETRIEVAL_QUERY`. Each note is one vector made from its first 8,000 characters.
+`RETRIEVAL_QUERY`. A note is one vector made from its first 8,000
+characters. One over 1,600 characters is also split into overlapping `passages`, so any part of it can be found.
 
 ## Search
 
@@ -25,7 +67,7 @@ Model `gemini-embedding-001`, 768 dimensions. Notes use the task type `RETRIEVAL
 
 1. **Keyword:** Atlas Search over title (weighted most), tags and text, with word endings, half-typed titles and small typos.
    Filler words are removed first, because Atlas would match "my" in nearly every note.
-2. **Semantic:** the query is embedded and Atlas finds the nearest notes. Those that aren't close enough are dropped.
+2. **Semantic:** the query is embedded and Atlas finds the nearest notes and passages of long notes. Those that aren't close enough are dropped.
 3. **Merge:** Reciprocal Rank Fusion in `rank.ts`. Each list adds `1 / (60 + position)`, so notes found by both rise.
 4. **Answer:** the notes with a snippet, which search found each one, what was unavailable and how many are still pending.
 
@@ -46,15 +88,17 @@ notes, and after any change of model or dimensions.
 
 Backfill with `npm run embeddings:backfill`. Until it finishes, outdated notes are found by words only.
 
-## Next: chunks, RAG and an LLM
+## Measuring
 
-- **Chunks:** store them in their own collection with `userId`, `noteId` and a vector, point `semanticSearch` at it and
-  return several `Candidate`s per note. `fuse` already keeps the best for each note.
-- **RAG:** `hybridSearch` is the retriever.
-- **LLM:** replace the bodies of `askEcho`, `echoPrompts` and `findRelations` in `knowledge.ts`. The interface already
-  expects quotes that point to notes.
+`npm run check:echo` asks real questions about known notes. On 2026-12-27 it found 12 of 12 expected notes, with the right
+one first for 9 of 10 questions, at a median of 2.3 seconds per answer. The set is small: add questions that go wrong to it.
+
+## Next
+
+- Let `findRelations` and `echoPrompts` in `knowledge.ts` use vectors and an LLM.
+- A second model to judge whether each answer follows from its quotes, if misreadings turn out to be common.
 
 ## Privacy
 
-The text of notes and searches is sent to Google. Its free tier may use them to improve its products, so check the plan
+The text of notes, searches and discussions is sent to Google. Its free tier may use them to improve its products, so check the plan
 before storing other people's notes. The key stays on the server.

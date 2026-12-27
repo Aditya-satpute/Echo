@@ -124,6 +124,12 @@ export function withoutFiller(query: string) {
   return kept.join(" ") || query;
 }
 
+/** How many different meaningful words of a query a text has. */
+export function overlap(text: string, query: string) {
+  const present = new Set(words(text).map(stem));
+  return new Set(words(query).map(stem).filter((key) => present.has(key))).size;
+}
+
 /** The part of a text to show for a search. Falls back to its opening when they share no words. */
 export function excerptFor(text: string, query: string) {
   const stems = new Set(words(query).map(stem));

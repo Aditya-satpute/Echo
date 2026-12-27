@@ -3,7 +3,7 @@
 # Personal Space
 
 A notes app that helps people discover what they never knew they knew. Echo, a blue furry cube, is its mascot and voice.
-Next.js 16 (App Router), React 19, Tailwind 4, zustand, BlockNote, MongoDB Atlas, Gemini embeddings.
+Next.js 16 (App Router), React 19, Tailwind 4, zustand, BlockNote, MongoDB Atlas, Gemini.
 
 ## Read before working on
 
@@ -34,13 +34,15 @@ notes in them. Create a new file only when a topic no longer fits an existing on
 ```bash
 npm run dev                         # http://localhost:3000
 npm run lint && npx tsc --noEmit    # after every change
+npm test                            # budgets, chunks, grounding, ranking. Offline, a few seconds
 npm run check:ui                    # main flows in installed Chrome, needs the app running
 npm run check:search                # search end to end, needs the app running
+npm run check:echo                  # recall, memory, grounding with real Gemini, needs the app running
 npm run search:indexes              # state of the Atlas search indexes (-- --create makes them)
-npm run embeddings:backfill         # embeds notes with a missing or outdated vector
+npm run embeddings:backfill         # embeds notes with a missing or outdated vector (-- --memory rebuilds memory)
 ```
 
-Both checks take a URL: `npm run check:ui -- http://localhost:3100`.
+The checks take a URL: `npm run check:ui -- http://localhost:3100`.
 
 ## Rules
 
@@ -49,5 +51,7 @@ Both checks take a URL: `npm run check:ui -- http://localhost:3100`.
 - Change notes only through `src/lib/store.ts`, and never in place. Sync and relations notice changes by reference.
 - Colours and shadows come from the tokens in `src/app/globals.css`. Check both light and dark.
 - Moving artwork needs a still version for people who prefer reduced motion.
+- Prompts and retrieval change behaviour in ways types can't catch. Run `check:echo` after touching `src/server/echo`.
+- Logs carry sizes, ids and timings, never what people wrote.
 - Test interface changes in `npm run dev` as well as a build. React mounts twice in dev, which has hidden a bug before.
 - `check:ui` saves real guests to the configured database. Point `MONGODB_DB` at a scratch database when running it.

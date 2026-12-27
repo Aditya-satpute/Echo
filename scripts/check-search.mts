@@ -3,79 +3,36 @@
  * It works as two temporary guests and removes them, and their notes, at the end.
  * Usage: npm run check:search [-- http://localhost:3000]
  */
-import { createHash } from "node:crypto";
-import { setTimeout as wait } from "node:timers/promises";
-import type { ObjectId } from "mongodb";
 import type { SearchResponse } from "../src/lib/types";
 import { database } from "../src/server/db";
 import { SEARCH_INDEXES } from "../src/server/search-indexes";
+import { eventually, guest, removeGuests, reporter } from "./guest.mts";
 
 const base = process.argv[2] ?? "http://localhost:3000";
-const { client, db, notes, users, sessions } = await database();
-const guests: ObjectId[] = [];
-let failed = 0;
+const { client, db, notes } = await database();
+const { report, finish } = reporter();
 
-const report = (ok: boolean, name: string, detail = "") => {
-  if (!ok) failed++;
-  console.log(`${ok ? "pass" : "FAIL"}  ${name}${ok || !detail ? "" : `\n      ${detail}`}`);
-};
-
-async function guest() {
-  const opened = await fetch(`${base}/api/session`, { method: "POST" });
-  const cookie = opened.headers.get("set-cookie")?.split(";")[0] ?? "";
-  if (!opened.ok || !cookie) throw new Error(`No session from ${base} (${opened.status}). Is the app running?`);
-  const id = createHash("sha256").update(cookie.slice(cookie.indexOf("=") + 1)).digest("hex");
-  const session = await sessions.findOne({ _id: id });
-  if (!session) throw new Error(`The app is not using database "${db.databaseName}". Restart it after changing .env.`);
-  guests.push(session.userId);
-  const send = (method: string, path: string, body?: unknown) =>
-    fetch(`${base}/api/${path}`, {
-      method,
-      headers: { cookie, "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+async function searcher() {
+  const person = await guest(base);
   return {
-    userId: session.userId,
-    send,
-    save: async (id: string, title: string, text: string, extra = {}) => {
-      const response = await send("PUT", `notes/${id}`, {
-        title,
-        tags: [],
-        content: [{ type: "paragraph", content: text }],
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        trashedAt: null,
-        ...extra,
-      });
-      if (!response.ok) throw new Error(`Saving ${id}: ${response.status} ${await response.text()}`);
-    },
+    ...person,
     search: async (query: string): Promise<SearchResponse> => {
-      const response = await send("POST", "search", { query });
+      const response = await person.send("POST", "search", { query });
       if (!response.ok) throw new Error(`Searching: ${response.status} ${await response.text()}`);
       return response.json();
     },
   };
 }
 
-/** Atlas indexes a write a moment after it lands. */
-async function eventually<T>(action: () => Promise<T>, good: (value: T) => boolean) {
-  let value = await action();
-  for (let tries = 0; tries < 20 && !good(value); tries++) {
-    await wait(1000);
-    value = await action();
-  }
-  return value;
-}
-
 const sourcesOf = (found: SearchResponse, id: string) => found.results.find(({ noteId }) => noteId === id)?.sources ?? [];
 
 try {
-  const listed = (await notes.listSearchIndexes().toArray()) as { name: string; queryable: boolean }[];
-  for (const { name } of SEARCH_INDEXES) {
+  for (const { name, collection } of SEARCH_INDEXES) {
+    const listed = (await db.collection(collection).listSearchIndexes().toArray()) as { name: string; queryable: boolean }[];
     report(listed.some((index) => index.name === name && index.queryable), `index ${name} is ready`, "Run: npm run search:indexes");
   }
 
-  const [me, other] = [await guest(), await guest()];
+  const [me, other] = [await searcher(), await searcher()];
   await me.save("sleep", "Evenings", "I lie awake for hours and feel exhausted the next morning.");
   await me.save("sourdough", "Sourdough starter", "Feed the culture with rye flour twice a day.");
   await me.save("budget", "Budget $cost", "Rent went up, so I moved money out of savings.");
@@ -125,10 +82,7 @@ try {
 } catch (error) {
   report(false, "the check could finish", String(error));
 } finally {
-  await notes.deleteMany({ userId: { $in: guests } });
-  await sessions.deleteMany({ userId: { $in: guests } });
-  await users.deleteMany({ _id: { $in: guests } });
+  await removeGuests();
   await client.close();
 }
-console.log(failed ? `${failed} failed` : "All passed");
-process.exitCode = failed ? 1 : 0;
+finish();

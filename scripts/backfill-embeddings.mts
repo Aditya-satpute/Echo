@@ -1,15 +1,23 @@
 /**
- * Embeds every note that has no vector, or one from another model, size or version. Safe to stop and run again.
- * Usage: npm run embeddings:backfill
+ * Embeds every note, passage of a long note and discussion that has no vector, or one from another model, size or
+ * version. With --memory it also rebuilds what Echo remembers of each discussion. Safe to stop and run again.
+ * Usage: npm run embeddings:backfill [-- --memory]
  */
 import { setTimeout as wait } from "node:timers/promises";
 import { database } from "../src/server/db";
+import { rebuildMemory, remember } from "../src/server/echo/memory";
+import { savePassages } from "../src/server/passages";
 import { currentSpace, embedPending, queueOutdated } from "../src/server/embedding";
 
 const TRIES = 5;
-const { client, db, notes } = await database();
+const { client, db, notes, threads } = await database();
 console.log(`Database "${db.databaseName}", target ${currentSpace()}`);
-console.log(`${await queueOutdated()} notes to embed`);
+
+// Passages are made from notes and messages, so make any that are missing first.
+for await (const note of notes.find({}, { projection: { embedding: 0, content: 0 } })) await savePassages(note.userId, note);
+if (process.argv.includes("--memory")) await rebuildMemory((title) => console.log(`  Remembered “${title}”`));
+else for await (const thread of threads.find({}, { projection: { userId: 1, id: 1 } })) await remember(thread.userId, thread.id);
+console.log(`${await queueOutdated()} texts to embed`);
 
 let total = 0;
 for (let failures = 0; ; ) {

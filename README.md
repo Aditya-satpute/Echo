@@ -19,13 +19,14 @@ Add a `.env` file:
 | `GEMINI_API_KEY` | From Google AI Studio |
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` |
 
-Then make the two search indexes, once per database:
+Then make the three search indexes, once per database:
 
 ```bash
 npm run search:indexes -- --create
 ```
 
-With the app running, `npm run check:search` tests search from end to end.
+With the app running, `npm run check:search` tests search from end to end and `npm run check:echo` tests
+Echo's answers. `npm test` needs neither the app nor a network.
 
 ## Documentation
 

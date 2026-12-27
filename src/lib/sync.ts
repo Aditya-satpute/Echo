@@ -1,16 +1,16 @@
 import { readRecord, writeRecord } from "./storage";
 import { useStore } from "./store";
-import type { Folder, Note } from "./types";
+import type { Folder, Note, Thread } from "./types";
 import { useUi } from "./ui-store";
 
 /**
- * Copies notes and folders to the server. The browser stays the place where editing happens, so writing never
+ * Copies notes, folders and discussions to the server. The browser stays the place where editing happens, so writing never
  * waits for the network. What still has to go is found by comparing with a record of what already went, which means
  * nothing is lost if the tab closes or the connection drops halfway.
  */
-const KINDS = ["folders", "notes"] as const;
+const KINDS = ["folders", "notes", "threads"] as const;
 type Kind = (typeof KINDS)[number];
-type Item = Note | Folder;
+type Item = Note | Folder | Thread;
 
 /** Item id to a hash of the version the server has. */
 interface Synced extends Record<Kind, Record<string, string>> {
@@ -60,22 +60,22 @@ function hashOf(item: Item) {
 
 /** The first time this browser meets an account, bring in what the account already holds. */
 async function adopt(userId: string): Promise<Synced> {
-  const remote: { notes: Note[]; folders: Folder[] } = await call("notes", "GET");
-  const synced: Synced = { userId, notes: {}, folders: {} };
-  if (!remote.notes.length && !remote.folders.length) return synced;
+  const remote: { notes: Note[]; folders: Folder[]; threads: Thread[] } = await call("notes", "GET");
+  const synced: Synced = { userId, notes: {}, folders: {}, threads: {} };
+  if (KINDS.every((kind) => !remote[kind].length)) return synced;
   useStore.setState((local) => ({
     notes: merge(local.notes, remote.notes, (mine, theirs) => (mine.updatedAt > theirs.updatedAt ? mine : theirs)),
     folders: merge(local.folders, remote.folders, (_mine, theirs) => theirs),
+    threads: merge(local.threads, remote.threads, (mine, theirs) => (mine.messages.length > theirs.messages.length ? mine : theirs)),
   }));
-  const { notes, folders } = useStore.getState();
-  for (const { id } of remote.notes) if (notes[id]) synced.notes[id] = "seen";
-  for (const { id } of remote.folders) if (folders[id]) synced.folders[id] = "seen";
+  const merged = useStore.getState();
+  for (const kind of KINDS) for (const { id } of remote[kind]) if (merged[kind][id]) synced[kind][id] = "seen";
   return synced;
 }
 
 function merge<T extends Item>(local: Record<string, T>, remote: T[], newer: (mine: T, theirs: T) => T) {
   // Untouched samples are only here because this browser is new. The account's own notes replace them.
-  const merged = Object.fromEntries(Object.entries(local).filter(([, item]) => !item.sample));
+  const merged = Object.fromEntries(Object.entries(local).filter(([, item]) => !("sample" in item && item.sample)));
   for (const item of remote) merged[item.id] = merged[item.id] ? newer(merged[item.id], item) : item;
   return merged;
 }
@@ -125,12 +125,15 @@ async function push(synced: Synced, refused: Set<string>) {
   }
 }
 
+const unchanged = (a: Stores, b: Stores) => KINDS.every((kind) => a[kind] === b[kind]);
+type Stores = ReturnType<typeof useStore.getState>;
+
 /** Waits for a change and then for typing to pause, or for `limit` when there is something to retry. */
 function nextChange(signal: AbortSignal, limit?: number) {
   return new Promise<void>((resolve) => {
     let timer = limit === undefined ? undefined : setTimeout(done, limit);
     const stop = useStore.subscribe((now, before) => {
-      if (limit !== undefined || (now.notes === before.notes && now.folders === before.folders)) return;
+      if (limit !== undefined || unchanged(now, before)) return;
       clearTimeout(timer);
       timer = setTimeout(done, QUIET);
     });
@@ -156,13 +159,14 @@ async function run(signal: AbortSignal) {
       const { userId }: { userId: string } = await call("session", "POST");
       if (!synced || synced.userId !== userId) {
         const saved: Synced | undefined = await readRecord<Synced>(RECORD);
-        synced = saved?.userId === userId ? saved : await adopt(userId);
+        // A record from before discussions were synced has no place for them.
+        synced = saved?.userId === userId ? { ...saved, threads: saved.threads ?? {} } : await adopt(userId);
       }
       await push(synced, refused);
       retry = FIRST_RETRY;
       // Something may have changed while this was sending.
       const now = useStore.getState();
-      if (now.notes === before.notes && now.folders === before.folders) await nextChange(signal);
+      if (unchanged(now, before)) await nextChange(signal);
     } catch (error) {
       if (signal.aborted) return;
       console.warn("Sync will try again.", error);

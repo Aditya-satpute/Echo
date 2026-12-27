@@ -4,9 +4,9 @@ import { ArrowUp, FileText, MessageCircle, Plus, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { h, noteLink, p, quote } from "@/lib/blocks";
-import { startDiscussion } from "@/lib/discuss";
+import { answerLast, startDiscussion } from "@/lib/discuss";
 import { timeAgo, titleOf } from "@/lib/format";
-import { askEcho, promptOfTheDay } from "@/lib/knowledge";
+import { promptOfTheDay } from "@/lib/knowledge";
 import { useStore } from "@/lib/store";
 import { useUi } from "@/lib/ui-store";
 import type { Message, StoredBlock, Thread } from "@/lib/types";
@@ -16,8 +16,8 @@ import { Quotes } from "./quotes";
 
 const STARTERS = ["What decision would I make about my job?", "What do I believe about focus?", "What do I keep avoiding?"];
 
-/** Answers are instant today. This leaves Echo time to be seen thinking. */
-const THINKING_MS = 1800;
+/** An answer kept from before comes back at once. This leaves Echo time to be seen thinking. */
+const THINKING_MS = 900;
 
 export function DiscussionView() {
   const router = useRouter();
@@ -44,21 +44,26 @@ export function DiscussionView() {
 
   const open = (id: string) => router.replace(`/discussion?thread=${id}`);
 
-  const send = async (value: string) => {
+  const answer = async (id: string) => {
+    setThinking(id);
+    try {
+      await Promise.all([answerLast(id), new Promise((resolve) => setTimeout(resolve, THINKING_MS))]);
+    } finally {
+      setThinking(null);
+    }
+  };
+
+  const send = (value: string) => {
     const text = value.trim();
     if (!text || thinking) return;
     const id = thread?.id ?? createThread();
     addMessage(id, { from: "you", text });
     setDraft("");
-    setThinking(id);
     if (!thread) open(id);
-    try {
-      const [answer] = await Promise.all([askEcho(notes, text), new Promise((resolve) => setTimeout(resolve, THINKING_MS))]);
-      addMessage(id, { from: "echo", ...answer });
-    } finally {
-      setThinking(null);
-    }
+    void answer(id);
   };
+  // The page was closed while Echo was thinking, or Echo had to decline.
+  const unanswered = thread?.messages.at(-1)?.from === "you" && thinking !== thread.id;
 
   const saveAsNote = () => {
     if (!thread) return;
@@ -66,7 +71,7 @@ export function DiscussionView() {
       message.from === "you"
         ? [h(message.text, 3)]
         : [
-            p(message.text),
+            ...message.text.replace(/\s*\[\d+\]/g, "").split("\n\n").map((part) => p(part)),
             ...(message.quotes ?? []).flatMap(({ noteId, excerpt }) => [
               quote(excerpt),
               ...(notes[noteId] ? [p("From ", noteLink(noteId, titleOf(notes[noteId])))] : []),
@@ -104,6 +109,9 @@ export function DiscussionView() {
                 {thread.messages.map((message) => <Bubble key={message.id} message={message} />)}
                 {thinking === thread.id && (
                   <li className="animate-rise"><EchoClip clip="thinking" className="w-24" /></li>
+                )}
+                {unanswered && (
+                  <li><button className="btn btn-secondary" disabled={thinking !== null} onClick={() => void answer(thread.id)}>Get Echo’s answer</button></li>
                 )}
               </ol>
             ) : (
@@ -149,7 +157,7 @@ export function DiscussionView() {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              void send(draft);
+              send(draft);
             }}
             className="mx-auto card flex max-w-2xl items-end gap-2 rounded-xl! p-2 shadow-soft transition-shadow duration-200 focus-within:shadow-pop"
           >
@@ -163,7 +171,7 @@ export function DiscussionView() {
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  void send(draft);
+                  send(draft);
                 }
               }}
               className="max-h-48 min-h-8 flex-1 resize-none bg-transparent px-2 py-1 text-[16px] leading-6 outline-none placeholder:text-faint [field-sizing:content]"
@@ -173,7 +181,7 @@ export function DiscussionView() {
             </button>
           </form>
           <p className="mx-auto mt-2 max-w-2xl text-center text-xs text-soft">
-            For now Echo finds and quotes your own notes. It doesn’t reason about them yet.
+            Echo talks from your notes and discussions. It can misread them, so check the quotes.
           </p>
         </div>
       </section>
@@ -200,12 +208,34 @@ function Bubble({ message }: { message: Message }) {
     <li className="flex animate-rise gap-3">
       <EchoFigure size={48} alt="Echo" className="shrink-0 self-start" />
       <div className="min-w-0 flex-1 space-y-4 pt-2">
-        <p className="text-[16px] leading-6">{message.text}</p>
-        {message.quotes && message.quotes.length > 0 && <Quotes quotes={message.quotes} />}
+        {message.text.split("\n\n").map((part, index) => (
+          <p key={index} className="whitespace-pre-line break-words text-[16px] leading-6"><Cited text={part} message={message} /></p>
+        ))}
+        {message.quotes && message.quotes.length > 0 && <Quotes quotes={message.quotes} messageId={message.id} />}
         {message.question && <p className="text-[16px] leading-6">{message.question}</p>}
+        {message.outside && <p className="text-xs text-soft">Includes general knowledge that isn’t from your notes.</p>}
       </div>
     </li>
   );
+}
+
+/** Turns [1] into a link to the first quote. */
+function Cited({ text, message }: { text: string; message: Message }) {
+  return text.split(/(\[\d+\])/).map((piece, index) => {
+    const number = Number(/^\[(\d+)\]$/.exec(piece)?.[1]);
+    const quoted = message.quotes?.[number - 1];
+    if (!quoted) return piece;
+    return (
+      <a
+        key={index}
+        href={`#${message.id}-${number}`}
+        aria-label={`Source ${number}: ${quoted.title || "Untitled"}`}
+        className="mx-0.5 inline-grid h-4 min-w-4 place-items-center rounded-[4px] bg-hover px-1 align-[2px] text-[11px] font-medium leading-none text-soft hover:bg-press hover:text-ink"
+      >
+        {number}
+      </a>
+    );
+  });
 }
 
 function Threads(props: { threads: Thread[]; current?: string; open: (id: string) => void; remove: (id: string) => void }) {

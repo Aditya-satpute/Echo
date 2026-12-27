@@ -5,8 +5,8 @@ import type { SearchResponse } from "@/lib/types";
 import { database } from "./db";
 import { currentSpace, DIMENSIONS } from "./embedding";
 import { embedTexts } from "./gemini";
-import { fuse, relevant, type Candidate } from "./rank";
-import { TEXT_INDEX, VECTOR_INDEX } from "./search-indexes";
+import { fuse, relevant, type Candidate, type Ranked, type Source } from "./rank";
+import { PASSAGE_INDEX, TEXT_INDEX, VECTOR_INDEX } from "./search-indexes";
 
 /** How many each side brings to the merge. */
 const POOL = 20;
@@ -49,68 +49,94 @@ export async function keywordSearch(userId: ObjectId, query: string): Promise<Ca
     .toArray();
 }
 
-export async function semanticSearch(userId: ObjectId, query: string): Promise<Candidate[]> {
-  const queryVector = await vectorFor(query);
-  const { notes } = await database();
-  const pipeline: Document[] = [
-    {
-      $vectorSearch: {
-        index: VECTOR_INDEX,
-        path: "embedding.vector",
-        queryVector: Binary.fromFloat32Array(queryVector),
-        filter: { userId, trashed: false, "embedding.space": currentSpace() },
-        numCandidates: POOL * 10,
-        limit: POOL,
-      },
-    },
-    { $project: { ...fields, score: { $meta: "vectorSearchScore" } } },
-  ];
-  return relevant(await notes.aggregate<Candidate>(pipeline, { maxTimeMS: 5000 }).toArray());
+/**
+ * Notes whose meaning is near, from whole notes and from passages of long ones. `atLeast` keeps that many of the
+ * nearest even if none is clearly close, for a reader who can judge them.
+ */
+export async function semanticSearch(userId: ObjectId, query: string, atLeast = 0): Promise<Candidate[]> {
+  const vector = await vectorFor(query);
+  const { notes, passages } = await database();
+  const [whole, parts] = await Promise.all([
+    notes.aggregate<Candidate>(near(VECTOR_INDEX, vector, { userId }, fields), { maxTimeMS: 5000 }).toArray(),
+    passages
+      .aggregate<Candidate>(
+        near(PASSAGE_INDEX, vector, { userId, kind: "note" }, { _id: 0, noteId: "$parentId", title: 1, passage: "$text" }),
+        { maxTimeMS: 5000 },
+      )
+      .toArray(),
+  ]);
+  const found = [...whole, ...parts].sort((a, b) => b.score - a.score).slice(0, POOL);
+  const close = relevant(found);
+  return close.length >= atLeast ? close : found.slice(0, atLeast);
 }
 
-/** Recent questions, so retyping one does not pay for it twice. */
-const recent = new Map<string, Float32Array>();
+/** A vector search over one person's documents that are not in the trash. */
+export function near(index: string, vector: Float32Array, filter: Document, project: Document, limit = POOL): Document[] {
+  return [
+    {
+      $vectorSearch: {
+        index,
+        path: "embedding.vector",
+        queryVector: Binary.fromFloat32Array(vector),
+        filter: { ...filter, trashed: false, "embedding.space": currentSpace() },
+        numCandidates: limit * 10,
+        limit,
+      },
+    },
+    { $project: { ...project, score: { $meta: "vectorSearchScore" } } },
+  ];
+}
 
-async function vectorFor(query: string) {
+/** Recent questions, so asking one again, or twice at the same moment, is paid for once. */
+const recent = new Map<string, Promise<Float32Array>>();
+
+export function vectorFor(query: string): Promise<Float32Array> {
   const key = `${currentSpace()}:${query.toLowerCase()}`;
   const known = recent.get(key);
   if (known) return known;
-  const [vector] = await embedTexts([query], { task: "RETRIEVAL_QUERY", dimensions: DIMENSIONS, timeoutMs: 5000 });
+  const vector = embedTexts([query], { task: "RETRIEVAL_QUERY", dimensions: DIMENSIONS, timeoutMs: 5000 }).then(([only]) => only);
   recent.set(key, vector);
+  vector.catch(() => recent.delete(key));
   if (recent.size > 200) recent.delete(recent.keys().next().value!);
   return vector;
 }
 
-/** Runs both searches side by side. If one fails the other still answers. */
+/** Runs both searches for every wording side by side and merges them. If one kind fails the other still answers. */
+export async function findNotes(userId: ObjectId, queries: string[], atLeast = 0) {
+  const searches = queries.flatMap((query) => [
+    { source: "keyword" as Source, run: keywordSearch(userId, query) },
+    { source: "semantic" as Source, run: semanticSearch(userId, query, atLeast) },
+  ]);
+  const settled = await Promise.allSettled(searches.map(({ run }) => run));
+  const lists: { source: Source; found: Candidate[] }[] = [];
+  const unavailable = new Set<Source>();
+  settled.forEach((outcome, index) => {
+    const { source } = searches[index];
+    if (outcome.status === "fulfilled") return lists.push({ source, found: outcome.value });
+    unavailable.add(source);
+    console.error(`The ${source} search failed:`, outcome.reason);
+  });
+  if (!lists.length && settled[0]?.status === "rejected") throw settled[0].reason;
+  return { ranked: fuse(lists) as Ranked[], unavailable: [...unavailable] };
+}
+
 export async function hybridSearch(userId: ObjectId, query: string, limit: number): Promise<SearchResponse> {
   const { notes } = await database();
-  const [keyword, semantic, pending] = await Promise.allSettled([
-    keywordSearch(userId, query),
-    semanticSearch(userId, query),
+  const [{ ranked, unavailable }, pending] = await Promise.all([
+    findNotes(userId, [query]),
     notes.countDocuments({ userId, trashed: false, "embedding.status": "pending" }),
   ]);
-  for (const side of [keyword, semantic]) {
-    if (side.status === "rejected") console.error("One side of the search failed:", side.reason);
-  }
-  if (keyword.status === "rejected" && semantic.status === "rejected") throw keyword.reason;
-
-  const ranked = fuse({
-    ...(keyword.status === "fulfilled" && { keyword: keyword.value }),
-    ...(semantic.status === "fulfilled" && { semantic: semantic.value }),
-  });
   return {
     query,
-    results: ranked.slice(0, limit).map(({ noteId, title, passage, score, sources }) => ({
+    results: ranked.slice(0, limit).map(({ noteId, title, passages, score, sources }) => ({
       noteId,
       title,
-      snippet: excerptFor(passage, query),
+      // The shortest passage is the most specific: part of a long note rather than all of it.
+      snippet: excerptFor(passages.reduce((a, b) => (b.length < a.length ? b : a)), query),
       score,
       sources,
     })),
-    unavailable: [
-      ...(keyword.status === "rejected" ? (["keyword"] as const) : []),
-      ...(semantic.status === "rejected" ? (["semantic"] as const) : []),
-    ],
-    pending: pending.status === "fulfilled" ? pending.value : 0,
+    unavailable,
+    pending,
   };
 }
