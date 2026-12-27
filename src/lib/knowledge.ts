@@ -2,9 +2,10 @@
  * The seam between the interface and "understanding".
  *
  * Everything the UI knows about meaning (search, relations, what Echo says)
- * goes through the functions exported here. Today they run in the browser on
- * word statistics (TF-IDF). When embeddings, RAG and an LLM arrive, replace the
- * bodies and keep the signatures.
+ * goes through the functions exported here. They run in the browser on word
+ * statistics (TF-IDF). The search dialog shows `searchNotes` at once, then the
+ * server's keyword and meaning search (src/server/search.ts) takes over. When
+ * RAG and an LLM arrive, replace the other bodies and keep the signatures.
  */
 import type { Message, Note, Quote, Relation, SearchHit } from "./types";
 
@@ -101,7 +102,7 @@ function sentences(text: string) {
 }
 
 /** The sentence in a note that best matches a set of stems. */
-function bestSentence(note: Note, stems: Iterable<string>, idf: Map<string, number>) {
+function bestSentence(note: Pick<Note, "text">, stems: Iterable<string>, idf: Map<string, number>) {
   const wanted = new Set(stems);
   let best = "";
   let bestScore = -1;
@@ -115,6 +116,18 @@ function bestSentence(note: Note, stems: Iterable<string>, idf: Map<string, numb
     }
   }
   return best.length > 220 ? `${best.slice(0, 217).trimEnd()}…` : best;
+}
+
+/** A question without its filler words: "exhausted by my career" becomes "exhausted career". */
+export function withoutFiller(query: string) {
+  const kept = query.split(/\s+/).filter((word) => !STOP.has(word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")));
+  return kept.join(" ") || query;
+}
+
+/** The part of a text to show for a search. Falls back to its opening when they share no words. */
+export function excerptFor(text: string, query: string) {
+  const stems = new Set(words(query).map(stem));
+  return bestSentence({ text }, stems, new Map([...stems].map((key) => [key, 1])));
 }
 
 export function searchNotes(notes: Record<string, Note>, query: string, limit = 12): SearchHit[] {

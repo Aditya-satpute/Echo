@@ -1,13 +1,14 @@
 "use client";
 
-import { Check, Combine, Search } from "lucide-react";
+import { Check, Combine, LoaderCircle, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { titleOf } from "@/lib/format";
+import { plural, titleOf } from "@/lib/format";
 import { relatedTo, searchNotes } from "@/lib/knowledge";
 import { useStore } from "@/lib/store";
 import type { Note } from "@/lib/types";
 import { useUi } from "@/lib/ui-store";
+import { useSearch } from "@/lib/use-search";
 import { EchoFigure } from "./echo";
 import { NoteIcon } from "./note-row";
 
@@ -15,7 +16,11 @@ interface Row {
   note: Note;
   detail: string;
   group: string;
+  /** Close in meaning, with no words in common. */
+  byMeaning?: boolean;
 }
+
+const MOST = 10;
 
 export function SearchDialog() {
   const router = useRouter();
@@ -23,8 +28,10 @@ export function SearchDialog() {
   const setUi = useUi((state) => state.set);
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
+  /** The highlighted note. Kept by id, so it stays put when better results arrive. */
+  const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  const { response, loading, failed } = useSearch(query);
 
   useEffect(() => {
     const element = dialog.current;
@@ -40,20 +47,46 @@ export function SearchDialog() {
         .slice(0, 7)
         .map((note) => ({ note, detail: note.text.split("\n")[0] ?? "", group: "Recent" }));
     }
-    const hits = searchNotes(notes, query, 7);
-    const found = new Set(hits.map((hit) => hit.note.id));
+    // The server's order first. Notes it does not know yet follow, found by the words in this browser.
+    // A note deleted or trashed a moment ago may still come back from the server, so check it is here.
+    const hits: Row[] = (response?.results ?? [])
+      .filter(({ noteId }) => notes[noteId] && !notes[noteId].trashedAt)
+      .map(({ noteId, snippet, sources }) => ({
+        note: notes[noteId],
+        detail: snippet,
+        group: "Matches",
+        byMeaning: !sources.includes("keyword"),
+      }));
+    const found = new Set(hits.map(({ note }) => note.id));
+    for (const { note, excerpt } of searchNotes(notes, query, 7)) {
+      if (hits.length >= MOST) break;
+      if (found.has(note.id)) continue;
+      found.add(note.id);
+      hits.push({ note, detail: excerpt, group: "Matches" });
+    }
     const nearby = hits.length
       ? relatedTo(notes, hits[0].note.id).filter(({ note }) => !found.has(note.id)).slice(0, 3)
       : [];
     return [
-      ...hits.map(({ note, excerpt }) => ({ note, detail: excerpt, group: "Matches" })),
+      ...hits,
       ...nearby.map(({ note, relation }) => ({
         note,
         detail: relation.shared.length ? `Shares ${relation.shared.slice(0, 3).join(", ")}` : "Linked by you",
         group: `Close to “${titleOf(hits[0].note)}”`,
       })),
     ];
-  }, [notes, query]);
+  }, [notes, query, response]);
+
+  const cursor = Math.max(0, rows.findIndex(({ note }) => note.id === chosen));
+  const status = loading
+    ? "Searching…"
+    : failed
+      ? "Search is offline. Showing word matches from this browser."
+      : response?.unavailable.includes("semantic")
+        ? "Search by meaning is unavailable right now. Showing word matches."
+        : response?.pending
+          ? `${plural(response.pending, "note")} can’t be found by meaning yet. Try again in a moment.`
+          : "";
 
   const close = () => setUi({ searchOpen: false });
   const go = (href: string) => {
@@ -69,7 +102,7 @@ export function SearchDialog() {
       event.preventDefault();
       if (!rows.length) return;
       const next = (cursor + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
-      setCursor(next);
+      setChosen(rows[next].note.id);
       document.getElementById(`hit-${rows[next].note.id}`)?.scrollIntoView({ block: "nearest" });
     }
     if (event.key === "Enter" && rows[cursor]) {
@@ -83,7 +116,8 @@ export function SearchDialog() {
     <dialog
       ref={dialog}
       aria-label="Search notes"
-      onClose={close}
+      // The event arrives late. In development React mounts twice, so by then the dialog may be open again.
+      onClose={(event) => !event.currentTarget.open && close()}
       onClick={(event) => event.target === event.currentTarget && close()}
       className="mx-auto mt-[12dvh] w-[min(720px,calc(100vw-24px))] rounded-lg bg-raised text-ink shadow-pop"
     >
@@ -101,14 +135,15 @@ export function SearchDialog() {
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
-              setCursor(0);
+              setChosen(null);
             }}
             onKeyDown={onKeyDown}
             className="h-13 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-faint"
           />
+          {loading && <LoaderCircle size={18} aria-hidden className="shrink-0 animate-spin text-faint" />}
         </div>
         <ul id="search-hits" role="listbox" aria-label="Notes" aria-multiselectable className="min-h-0 flex-1 overflow-y-auto p-2">
-          {rows.map(({ note, detail, group }, index) => (
+          {rows.map(({ note, detail, group, byMeaning }, index) => (
             <li key={note.id} role="presentation">
               {rows[index - 1]?.group !== group && (
                 <p className="truncate px-2 pb-1.5 pt-2.5 text-xs font-medium text-soft">{group}</p>
@@ -117,7 +152,7 @@ export function SearchDialog() {
                 id={`hit-${note.id}`}
                 role="option"
                 aria-selected={picked.includes(note.id)}
-                onPointerMove={() => setCursor(index)}
+                onPointerMove={() => setChosen(note.id)}
                 onClick={() => go(`/note/${note.id}`)}
                 className={`flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors duration-100 ${index === cursor ? "bg-hover" : ""}`}
               >
@@ -126,6 +161,7 @@ export function SearchDialog() {
                   <span className="block truncate font-medium">{titleOf(note)}</span>
                   <span className="block truncate text-xs text-soft">{detail}</span>
                 </span>
+                {byMeaning && <span className="shrink-0 text-xs text-faint">Similar meaning</span>}
                 <button
                   tabIndex={-1}
                   aria-label={`Select ${titleOf(note)} to combine`}
@@ -143,8 +179,11 @@ export function SearchDialog() {
               </div>
             </li>
           ))}
-          {rows.length === 0 && <li className="px-2 py-6 text-soft">{query ? "Nothing in your notes matches that." : "No notes yet."}</li>}
+          {rows.length === 0 && <li className="px-2 py-6 text-soft">{loading ? "Searching…" : query.trim() ? "Nothing in your notes matches that." : "No notes yet."}</li>}
         </ul>
+        <p role="status" className={status && !loading ? "border-t border-line px-4 py-2 text-xs text-soft" : "sr-only"}>
+          {status}
+        </p>
         <div className="flex min-h-11 items-center gap-2 border-t border-line px-3 py-1.5">
           {picked.length > 0 ? (
             <>

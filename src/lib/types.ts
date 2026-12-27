@@ -72,3 +72,20 @@ export interface SearchHit {
   score: number;
   excerpt: string;
 }
+
+/** What POST /api/search returns. */
+export interface SearchResponse {
+  query: string;
+  results: {
+    noteId: string;
+    title: string;
+    snippet: string;
+    score: number;
+    /** Which searches found it. Only "semantic" means it is close in meaning but shares no words. */
+    sources: ("keyword" | "semantic")[];
+  }[];
+  /** Searches that failed this time. The results come from the other one. */
+  unavailable: ("keyword" | "semantic")[];
+  /** Notes still waiting to be searchable by meaning. */
+  pending: number;
+}

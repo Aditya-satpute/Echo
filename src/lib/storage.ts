@@ -28,6 +28,10 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
   });
 }
 
+/** Small records kept beside the notes. */
+export const readRecord = <T>(name: string) => run<T | undefined>("readonly", (store) => store.get(name));
+export const writeRecord = (name: string, value: unknown) => run("readwrite", (store) => store.put(value, name));
+
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
 
 /** Calls back when another tab has saved. */

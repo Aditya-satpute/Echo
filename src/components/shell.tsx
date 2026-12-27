@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { onExternalSave } from "@/lib/storage";
 import { useStore } from "@/lib/store";
+import { startSync } from "@/lib/sync";
 import { useUi } from "@/lib/ui-store";
 import { ConfirmDialog } from "./confirm-dialog";
 import { SearchDialog } from "./search-dialog";
@@ -19,6 +20,8 @@ export function Shell({ children }: { children: ReactNode }) {
     void useStore.persist.rehydrate();
     return onExternalSave(() => void useStore.persist.rehydrate());
   }, []);
+
+  useEffect(() => (status === "ready" ? startSync() : undefined), [status]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
