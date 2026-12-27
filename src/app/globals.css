@@ -1,0 +1,458 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Light values come from DESIGN-notion.md. It has no dark palette, so dark values are the ones Notion's app ships. */
+:root {
+  color-scheme: light;
+  --page: #ffffff;
+  --side: #f6f5f4;
+  --raised: #ffffff;
+  --hover: rgb(0 0 0 / 0.045);
+  --press: rgb(0 0 0 / 0.08);
+  --line: #e6e6e6;
+  --ink: rgb(0 0 0 / 0.95);
+  --charcoal: #31302e;
+  --soft: #615d59;
+  --faint: #a39e98;
+  --primary: #0075de;
+  --primary-press: #005bab;
+  --primary-wash: #e5f2fc;
+  --danger: #cd3c3a;
+  --callout: #f6f5f4;
+  --code: #cd3c3a;
+  --bar: #d3d1cb;
+  --bar-hover: #aeaca6;
+  --shadow-1: 0 0.175px 1.041px rgb(0 0 0 / 0.01), 0 0.8px 2.925px rgb(0 0 0 / 0.02),
+    0 2.025px 7.847px rgb(0 0 0 / 0.027), 0 4px 18px rgb(0 0 0 / 0.04);
+  --shadow-2: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.01), 0 3px 7px rgb(0 0 0 / 0.02),
+    0 7px 15px rgb(0 0 0 / 0.02), 0 14px 28px rgb(0 0 0 / 0.04), 0 23px 52px rgb(0 0 0 / 0.05);
+
+  /* Folder dots in the relation web: the sticker palette, in fixed order. Labels carry identity too. */
+  --folder-1: #62aef0;
+  --folder-2: #dd5b00;
+  --folder-3: #2a9d99;
+  --folder-4: #ff64c8;
+  --folder-5: #d6b6f6;
+  --folder-6: #1aae39;
+  --folder-7: #523410;
+  --folder-other: #a39e98;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #191919;
+  --side: #202020;
+  --raised: #252525;
+  --hover: rgb(255 255 255 / 0.055);
+  --press: rgb(255 255 255 / 0.09);
+  --line: #383836;
+  --ink: #f0efed;
+  --charcoal: #e6e5e3;
+  --soft: #ada9a3;
+  --faint: #7d7a75;
+  --primary: #2783de;
+  --primary-press: #0075de;
+  --primary-wash: #233850;
+  --danger: #eb6b66;
+  --callout: #262626;
+  --code: #eb6b66;
+  --bar: #474c50;
+  --bar-hover: #5f6468;
+  --shadow-1: 0 0 0 1px #383836, 0 2px 4px rgb(25 25 25 / 0.08);
+  --shadow-2: 0 0 0 1px #383836, 0 14px 28px -6px rgb(0 0 0 / 0.4), 0 2px 4px -1px rgb(0 0 0 / 0.24);
+  --folder-7: #a27763;
+  --folder-other: #7d7a75;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-side: var(--side);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-charcoal: var(--charcoal);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-primary: var(--primary);
+  --color-primary-wash: var(--primary-wash);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-inter), Inter, -apple-system, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --shadow-soft: var(--shadow-1);
+  --shadow-pop: var(--shadow-2);
+  --radius-xs: 4px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --animate-pop: pop 150ms ease-out;
+  --animate-rise: rise 200ms ease-out;
+  --animate-fade: fade 150ms ease-out;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "lnum", "locl";
+  font-size: 14px;
+  line-height: 1.43;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+  /* Notion fades hover fills over a tenth of a second, everywhere. */
+  a,
+  button,
+  [role="option"] {
+    transition:
+      background-color 100ms ease-in-out,
+      color 100ms ease-in-out,
+      opacity 100ms ease-in-out;
+  }
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, #2383e2 57%, transparent);
+    outline-offset: 0;
+  }
+  ::selection {
+    background: rgb(35 131 226 / 0.28);
+  }
+}
+
+/* A 10px bar with a flat grey thumb and no visible track. Setting scrollbar-color
+   would switch Chrome and Safari off these rules, so only Firefox gets it. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bar);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--bar-hover);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--bar) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    &:hover,
+    &:active {
+      background: var(--primary-press);
+    }
+    &:disabled {
+      background: var(--hover);
+      color: var(--faint);
+    }
+  }
+  .btn-secondary {
+    border: 1px solid var(--line);
+    background: var(--raised);
+    &:hover {
+      background: linear-gradient(var(--hover), var(--hover)), var(--raised);
+    }
+    &:active {
+      background: linear-gradient(var(--press), var(--press)), var(--raised);
+    }
+  }
+  .btn-danger {
+    background: #cd3c3a;
+    color: #fff;
+    &:hover {
+      background: #b33331;
+    }
+  }
+  .btn-ghost {
+    padding: 0 8px;
+    &:hover {
+      background: var(--hover);
+    }
+    &:active {
+      background: var(--press);
+    }
+  }
+  .btn-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    color: var(--soft);
+    &:hover {
+      background: var(--hover);
+    }
+    &:active {
+      background: var(--press);
+    }
+  }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--raised);
+  }
+  .inline-link {
+    font-weight: 500;
+    color: var(--primary);
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+}
+
+/* Select-property colours, picked from the tag's own name. */
+.tag {
+  --tag: #e3e2e0;
+  --tag-ink: #32302c;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--tag);
+  color: var(--tag-ink);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.tag[data-colour="1"] { --tag: #eee0da; --tag-ink: #442a1e; }
+.tag[data-colour="2"] { --tag: #fadec9; --tag-ink: #49290e; }
+.tag[data-colour="3"] { --tag: #fdecc8; --tag-ink: #402c1b; }
+.tag[data-colour="4"] { --tag: #dbeddb; --tag-ink: #1c3829; }
+.tag[data-colour="5"] { --tag: #d3e5ef; --tag-ink: #183347; }
+.tag[data-colour="6"] { --tag: #e8deee; --tag-ink: #412454; }
+.tag[data-colour="7"] { --tag: #f5e0e9; --tag-ink: #4c2337; }
+[data-theme="dark"] .tag { --tag: #5a5a5a; --tag-ink: rgb(255 255 255 / 0.88); }
+[data-theme="dark"] .tag[data-colour="1"] { --tag: #603b2c; }
+[data-theme="dark"] .tag[data-colour="2"] { --tag: #854c1d; }
+[data-theme="dark"] .tag[data-colour="3"] { --tag: #7a5823; }
+[data-theme="dark"] .tag[data-colour="4"] { --tag: #2b593f; }
+[data-theme="dark"] .tag[data-colour="5"] { --tag: #28456c; }
+[data-theme="dark"] .tag[data-colour="6"] { --tag: #492f64; }
+[data-theme="dark"] .tag[data-colour="7"] { --tag: #69314c; }
+
+/* The tag field suggests known tags, without Chrome's arrow. */
+input[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
+dialog {
+  animation: pop 150ms ease-out;
+}
+dialog::backdrop {
+  background: rgb(15 15 15 / 0.4);
+  animation: fade 150ms ease-out;
+}
+
+/* Editor. Set on every BlockNote root, because its menus render outside the editor. */
+html .bn-root.bn-root {
+  --bn-font-family-default: var(--font-sans);
+  --bn-text-color-primary: var(--ink);
+  --bn-background-color-editor: var(--page);
+  --bn-text-color-menu: var(--ink);
+  --bn-background-color-menu: var(--raised);
+  --bn-text-color-tooltip: #ffffff;
+  --bn-background-color-tooltip: #0f0f0f;
+  --bn-text-color-hovered: var(--ink);
+  --bn-background-color-hovered: var(--hover);
+  --bn-text-color-selected: #ffffff;
+  --bn-background-color-selected: var(--primary);
+  --bn-text-color-muted: var(--faint);
+  --bn-text-color-secondary: var(--soft);
+  --bn-text-color-placeholder: var(--faint);
+  --bn-border-color: var(--line);
+  --bn-focus-ring-color: var(--primary);
+  --bn-accent-color: var(--primary);
+  --bn-radius-medium: 10px;
+  --bn-radius-small: 6px;
+  --bn-shadow-default: var(--shadow-2);
+  --bn-menu-border: none;
+  --bn-toolbar-border: none;
+  --bn-form-popover-border: none;
+  --bn-panel-border: none;
+  --bn-suggestion-menu-border: none;
+  --bn-toolbar-button-selected-background: transparent;
+  --bn-toolbar-button-selected-color: var(--primary);
+  --bn-suggestion-menu-icon-background: transparent;
+  --bn-suggestion-menu-icon-color: var(--soft);
+  --bn-suggestion-menu-label-color: var(--soft);
+  --bn-quote-border-color: var(--ink);
+  --bn-quote-color: var(--ink);
+  --bn-divider-border-color: var(--line);
+}
+
+/* Slash and mention menus: one compact line per block. */
+.bn-mantine .bn-suggestion-menu.bn-suggestion-menu {
+  width: 324px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  animation: pop 150ms ease-out;
+}
+.bn-mantine .bn-suggestion-menu-item.bn-suggestion-menu-item:not(.bn-suggestion-menu-item-small) {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  transition: background-color 100ms ease-in-out;
+}
+.bn-suggestion-menu .bn-mt-suggestion-menu-item-section[data-position="left"] {
+  padding: 0;
+  width: 20px;
+}
+.bn-suggestion-menu .bn-mt-suggestion-menu-item-title {
+  font-weight: 400;
+}
+.bn-suggestion-menu .bn-mt-suggestion-menu-item-subtitle {
+  display: none;
+}
+.bn-suggestion-menu .bn-mt-suggestion-menu-item-section[data-position="right"] * {
+  background: transparent;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+}
+.bn-mantine .bn-suggestion-menu-label.bn-suggestion-menu-label {
+  padding: 8px 8px 6px;
+  font-size: 12px;
+}
+.bn-mantine .bn-toolbar.bn-toolbar,
+.bn-mantine .bn-menu-dropdown.bn-menu-dropdown {
+  padding: 4px;
+  animation: fade 150ms ease-out;
+}
+.bn-mantine .bn-menu-item.mantine-Menu-item.bn-menu-item {
+  height: 28px;
+  font-size: 14px;
+}
+.bn-side-menu-button.mantine-UnstyledButton-root {
+  border-radius: 6px;
+}
+
+.note-editor .bn-default-styles {
+  font-family: var(--font-sans);
+}
+.note-editor .bn-editor {
+  padding-inline: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 45vh;
+}
+@media (min-width: 768px) {
+  .note-editor .bn-editor {
+    padding-inline: 54px;
+  }
+}
+.note-editor .bn-block-content[data-content-type="heading"] {
+  --level: 1.875em;
+  padding: 1.4em 0 4px;
+  line-height: 1.3;
+}
+.note-editor .bn-block-content[data-content-type="heading"][data-level="2"] {
+  --level: 1.5em;
+}
+.note-editor .bn-block-content[data-content-type="heading"][data-level="3"] {
+  --level: 1.25em;
+  padding-top: 1em;
+}
+.note-editor .bn-block-content[data-content-type="heading"]:is([data-level="4"], [data-level="5"], [data-level="6"]) {
+  --level: 1em;
+  padding-top: 1em;
+}
+.note-editor .bn-block-content.bn-block-content[data-content-type="heading"] .bn-inline-content {
+  font-weight: 600;
+}
+.note-editor [data-content-type="quote"] blockquote {
+  border-inline-start-width: 3px;
+  padding-inline-start: 14px;
+}
+.note-editor .bn-inline-content code {
+  padding: 0.2em 0.4em;
+  border-radius: 4px;
+  background: rgb(135 131 120 / 0.15);
+  color: var(--code);
+  font-family: SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 85%;
+}
+.note-editor [data-content-type="checkListItem"] > div > input {
+  width: 16px;
+  accent-color: var(--primary);
+}
+.note-editor [data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
+  color: var(--faint);
+}
+.note-editor .bn-inline-content a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+/* Page mentions: weight and a hairline underline, with a grey fill on hover. */
+.note-editor .bn-inline-content a[data-note-link] {
+  border-radius: 4px;
+  font-weight: 500;
+  text-decoration-color: var(--line);
+}
+.note-editor .bn-inline-content a[data-note-link]:hover {
+  background: var(--hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
