@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { Suspense } from "react";
-import { Shell } from "@/components/shell";
 import { themeScript } from "@/lib/theme-script";
 import "./globals.css";
 
@@ -18,9 +16,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={inter.variable} suppressHydrationWarning>
       <body>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <Suspense>
-          <Shell>{children}</Shell>
-        </Suspense>
+        {children}
       </body>
     </html>
   );

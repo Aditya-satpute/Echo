@@ -1,20 +1,23 @@
-/** Temporary people for the live checks. They use the app as a browser would, and are removed at the end. */
-import { createHash } from "node:crypto";
+/** Temporary people for the live checks. They are signed in without Google, and are removed at the end. */
+import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
-import type { ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
+import { SESSION_COOKIE, USER_COOKIE } from "../src/lib/cookies";
 import { database } from "../src/server/db";
 
 const guests: ObjectId[] = [];
 
 export async function guest(base: string) {
-  const { db, sessions } = await database();
-  const opened = await fetch(`${base}/api/session`, { method: "POST" });
-  const cookie = opened.headers.get("set-cookie")?.split(";")[0] ?? "";
-  if (!opened.ok || !cookie) throw new Error(`No session from ${base} (${opened.status}). Is the app running?`);
-  const id = createHash("sha256").update(cookie.slice(cookie.indexOf("=") + 1)).digest("hex");
-  const session = await sessions.findOne({ _id: id });
-  if (!session) throw new Error(`The app is not using database "${db.databaseName}". Restart it after changing .env.`);
-  guests.push(session.userId);
+  const { db, users, sessions } = await database();
+  const userId = new ObjectId();
+  const token = randomBytes(32).toString("base64url");
+  const now = new Date();
+  guests.push(userId);
+  await users.insertOne({ _id: userId, kind: "member", name: "Test Person", email: null, image: null, accounts: [], createdAt: now, lastSeenAt: now });
+  await sessions.insertOne({ _id: createHash("sha256").update(token).digest("hex"), userId, createdAt: now, expiresAt: new Date(now.getTime() + 3_600_000) });
+  const cookie = `${SESSION_COOKIE}=${token}`;
+  const opened = await fetch(`${base}/api/session`, { method: "POST", headers: { cookie }, body: "{}" });
+  if (!opened.ok) throw new Error(`No session from ${base} (${opened.status}). Is the app running, and using database "${db.databaseName}"?`);
   const send = (method: string, path: string, body?: unknown) =>
     fetch(`${base}/api/${path}`, {
       method,
@@ -33,7 +36,11 @@ export async function guest(base: string) {
     });
     if (!response.ok) throw new Error(`Saving ${id}: ${response.status} ${await response.text()}`);
   };
-  return { userId: session.userId, send, save };
+  const cookies = [
+    { name: SESSION_COOKIE, value: token, url: base },
+    { name: USER_COOKIE, value: userId.toHexString(), url: base },
+  ];
+  return { userId, cookies, send, save };
 }
 
 export async function removeGuests() {

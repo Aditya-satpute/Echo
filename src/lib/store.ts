@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { blocksToLinks, blocksToText } from "./blocks";
+import { ownerHere } from "./owner";
 import { createSeed, sampleStudy } from "./seed";
 import { createIdbStorage } from "./storage";
 import type { Folder, Message, Note, Study, Thread } from "./types";
@@ -14,7 +15,8 @@ interface Data {
 }
 
 interface Store extends Data {
-  status: "loading" | "ready" | "failed";
+  /** arriving: the browser is read, but the person's notes still have to come from their account. */
+  status: "loading" | "arriving" | "ready" | "failed";
   createNote: (init?: Partial<Pick<Note, "title" | "folderId" | "tags" | "content" | "icon" | "category">>) => string;
   updateNote: (id: string, patch: Partial<Omit<Note, "id" | "text" | "links">>) => void;
   trashNote: (id: string) => void;
@@ -223,7 +225,11 @@ export const useStore = create<Store>()(
           console.error("Loading failed", error);
           if (useStore.getState().status === "loading") useStore.setState({ status: "failed" });
         } else if (useStore.getState().status !== "ready") {
-          useStore.setState({ status: "ready" });
+          void ownerHere()
+            .catch(() => "them" as const)
+            .then((owner) => {
+              if (useStore.getState().status !== "ready") useStore.setState({ status: owner === "them" ? "ready" : "arriving" });
+            });
         }
       },
     },

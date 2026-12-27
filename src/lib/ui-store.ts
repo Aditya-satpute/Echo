@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Person } from "./owner";
 
 interface Toast {
   text: string;
@@ -22,7 +23,9 @@ interface UiState {
   saveFailed: boolean;
   toast: Toast | null;
   question: Question | null;
-  set: (patch: Partial<Pick<UiState, "searchOpen" | "sidebarOpen" | "sidebarHidden" | "saveFailed">>) => void;
+  /** Who is signed in. Null until known. */
+  person: Person | null;
+  set: (patch: Partial<Pick<UiState, "searchOpen" | "sidebarOpen" | "sidebarHidden" | "saveFailed" | "person">>) => void;
   notify: (text: string, undo?: () => void) => void;
   dismiss: () => void;
   ask: (question: Question | null) => void;
@@ -38,6 +41,7 @@ export const useUi = create<UiState>((set) => ({
   saveFailed: false,
   toast: null,
   question: null,
+  person: null,
   set: (patch) => set(patch),
   notify: (text, undo) => {
     clearTimeout(timer);

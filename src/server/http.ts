@@ -1,6 +1,7 @@
 import "server-only";
-import { currentUserId } from "./session";
+import { headers } from "next/headers";
 import { MongoNetworkError, MongoServerSelectionError, type ObjectId } from "mongodb";
+import { currentUserId } from "./session";
 
 /** An error whose message is safe to show. */
 export class HttpError extends Error {
@@ -25,11 +26,15 @@ export async function respond(action: () => Promise<unknown>) {
   }
 }
 
-/** For routes that need a user. The id always comes from the session, never from the request. */
+/**
+ * For routes that need a user. The id always comes from the session, never from the request. Sync also says whose notes
+ * it is sending, and is refused if someone else has signed in on that browser since.
+ */
 export function respondTo(action: (userId: ObjectId) => Promise<unknown>) {
   return respond(async () => {
     const userId = await currentUserId();
-    if (!userId) throw new HttpError(401, "No session.");
+    const meant = (await headers()).get("x-echo-user");
+    if (!userId || (meant && meant !== userId.toHexString())) throw new HttpError(401, "No session.");
     return action(userId);
   });
 }

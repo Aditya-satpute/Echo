@@ -8,8 +8,8 @@ MongoDB Atlas, database `echo`. The types are in `src/server/db.ts`, which is th
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `guest`, or `member` once an account is linked |
-| `name`, `email`, `image` | Empty until Google sign-in |
+| `kind` | `member`. Those from before sign-in are `guest` until they sign in. No new guests are made |
+| `name`, `email`, `image` | From Google, refreshed at each sign-in |
 | `accounts` | `{ provider, subject, linkedAt }`. `subject` is Google's id for the person |
 | `createdAt`, `lastSeenAt` | |
 
@@ -93,6 +93,10 @@ it with the store and sends the difference, so an interrupted sync picks up wher
 
 The first time a browser meets an account, it downloads what the account holds. For the same note, the later `updatedAt`
 wins, and for the same discussion the one with more messages. After that, changes only travel up. Two devices on one account will need changes to travel down as well.
+
+The record also says whose notes the browser holds. If someone else signs in there, the notes are swapped for theirs and never
+mixed: edits the first person's account doesn't have yet are set aside in the browser until they return. Notes nobody owns, or that
+belonged to a guest, join whoever signs in. Sync names the person it sends for (`x-echo-user`), so a stale tab is refused.
 
 ## Changing it
 

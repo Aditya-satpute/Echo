@@ -30,14 +30,39 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 
 /** Small records kept beside the notes. */
 export const readRecord = <T>(name: string) => run<T | undefined>("readonly", (store) => store.get(name));
-export const writeRecord = (name: string, value: unknown) => run("readwrite", (store) => store.put(value, name));
+export const writeRecord = async (name: string, value: unknown) => {
+  if (!signedOut) await run("readwrite", (store) => store.put(value, name));
+};
+export const deleteRecord = (name: string) => run("readwrite", (store) => store.delete(name));
+
+/** Once true, nothing more is written, so a late save can't bring back what signing out removed. */
+let signedOut = false;
 
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
 
 /** Calls back when another tab has saved. */
 export function onExternalSave(callback: () => void) {
-  channel?.addEventListener("message", callback);
-  return () => channel?.removeEventListener("message", callback);
+  const listen = ({ data }: MessageEvent) => {
+    if (data === "saved") callback();
+  };
+  channel?.addEventListener("message", listen);
+  return () => channel?.removeEventListener("message", listen);
+}
+
+channel?.addEventListener("message", ({ data }) => {
+  if (data !== "signed out") return;
+  signedOut = true;
+  location.replace("/signin");
+});
+
+/** Removes this person's notes from the browser, and closes the app in other tabs. Unsent work set aside for someone else stays. */
+export async function forget() {
+  signedOut = true;
+  channel?.postMessage("signed out");
+  await new Promise((resolve) => setTimeout(resolve, 200)); // For saves already on their way in other tabs.
+  for (const name of ["data", "synced", "person"]) await deleteRecord(name);
+  // The back button may show this page again from memory.
+  window.addEventListener("pageshow", (event) => event.persisted && location.reload());
 }
 
 export function createIdbStorage<T>(onWrite: (error: unknown | null) => void): PersistStorage<T> {
@@ -50,7 +75,7 @@ export function createIdbStorage<T>(onWrite: (error: unknown | null) => void): P
       return value ?? null;
     },
     async setItem(name, value) {
-      if (!readable) return;
+      if (!readable || signedOut) return;
       try {
         await run("readwrite", (store) => store.put(value, name));
         channel?.postMessage("saved");

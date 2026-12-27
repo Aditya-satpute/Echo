@@ -18,6 +18,10 @@ Add a `.env` file:
 | `MONGODB_URI`, `MONGODB_DB` | The Atlas connection and database name |
 | `GEMINI_API_KEY` | From Google AI Studio |
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | An OAuth client of type "Web application" from Google Cloud |
+
+In Google Cloud, under the OAuth client's **Authorized redirect URIs**, add `http://localhost:3000/api/auth/callback/google`, and
+the same path on your own domain when you publish. While the consent screen is in testing, only its test users can sign in.
 
 Then make the three search indexes, once per database:
 

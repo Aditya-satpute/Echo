@@ -19,7 +19,8 @@ Search pop-up ──> knowledge.ts                                 word matches 
 
 | Path | What it holds |
 | --- | --- |
-| `src/app` | Routes. Pages are thin and render a view from `src/components` inside `<WhenReady>`, which waits for the notes |
+| `src/app/(app)` | Pages that need sign-in. They are thin and render a view from `src/components` inside `<WhenReady>`, which waits for the notes |
+| `src/app/signin`, `src/proxy.ts` | The sign-in screen, and what sends people there |
 | `src/app/api` | Route handlers. Also thin: read the request, call `src/server` |
 | `src/server` | Server only: sessions, database, embeddings, search |
 | `src/server/echo` | How Echo answers and remembers, see [ai-system.md](ai-system.md#how-echo-answers) |
@@ -40,13 +41,16 @@ Search pop-up ──> knowledge.ts                                 word matches 
 
 ## API
 
-Every route except `/api/session` and `/api/echo` needs the session cookie and answers 401 without it. `/api/echo` can't check
+Every route except `/api/session`, `/api/auth` and `/api/echo` needs the session cookie and answers 401 without it. `/api/echo` can't check
 a session, so it only accepts this site's own pages, 20 times a minute in total. `/api/relations` and `/api/combine` need the cookie, but while the database can't be reached
 they work the same way.
 
 | Route | Does |
 | --- | --- |
-| `POST /api/session` | Returns the current user, or creates a guest and sets the cookie |
+| `GET /api/auth/google` | Starts sign-in: `?to=` is the page to return to |
+| `GET /api/auth/callback/google` | Where Google sends people back. Opens the session |
+| `POST /api/session` | `{ known? }` to who is signed in, and whether the notes of `known` may join them |
+| `DELETE /api/session` | Signs this browser out |
 | `GET /api/notes` | All notes, folders and discussions, for a browser new to the account |
 | `PUT`, `DELETE /api/notes/[id]` | Saves or deletes a note. Saving queues an embedding if the words changed |
 | `PUT`, `DELETE /api/folders/[id]` | Saves or deletes a folder |
@@ -61,8 +65,17 @@ they work the same way.
 
 ## Sessions
 
-The cookie `echo_session` is random and httpOnly. The database stores only its hash. For Google sign-in, the callback
-should find or link the user and call `openSession(userId)` in `session.ts`. The rest of the server stays the same.
+People sign in with Google (`src/server/signin.ts`, `google.ts`, `accounts.ts`): authorization code flow with PKCE, a state and
+a nonce, all kept in a short-lived cookie. The callback finds or makes the person and calls `openSession(userId)`.
+
+- `echo_session` is random and httpOnly. The database stores only its hash.
+- `echo_user` holds the person's id and is readable by pages, so they know whose notes should be here. It proves nothing.
+- `proxy.ts` only looks at whether both cookies are there, so the app still opens during a database outage. The API checks the
+  session itself.
+- A session without `echo_user` is a guest from before sign-in. Signing in turns that guest into the person.
+
+Signing out waits for unsent changes, then removes the notes from the browser and closes the app in other tabs. What happens
+when someone else signs in is in [database.md](database.md#sync).
 
 ## Echo's artwork
 
@@ -72,7 +85,7 @@ should find or link the user and call `openSession(userId)` in `session.ts`. The
 ## Environment
 
 `.env` is read only on the server, in `src/server/env.ts`: `MONGODB_URI`, `MONGODB_DB`, `GEMINI_API_KEY`,
-`GEMINI_EMBEDDING_MODEL`.
+`GEMINI_EMBEDDING_MODEL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`.
 
-Optional: `GEMINI_CHAT_MODEL` (`gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODEL` (`gemini-3.1-flash-lite`),
+Optional: `AUTH_URL` (the app's address, if a proxy hides it), `GEMINI_CHAT_MODEL` (`gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODEL` (`gemini-3.1-flash-lite`),
 `ECHO_CONTEXT_TOKENS` (12000), `ECHO_DAILY_REPLIES` (300).

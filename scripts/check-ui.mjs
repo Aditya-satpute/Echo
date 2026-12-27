@@ -1,10 +1,13 @@
 // Drives the main flows in installed Chrome against a running app.
-// Usage: node scripts/check-ui.mjs [baseUrl] [screenshotDir]
+// Usage: npm run check:ui -- [baseUrl] [screenshotDir]
+// Everyone is signed in as a temporary person, removed at the end.
 // With OFFLINE=1 the app may run without a database, so refused API calls are not a problem.
 import { chromium } from "playwright-core";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.argv[3];
+const people = process.env.OFFLINE ? null : await import("./guest.mts");
+const pretend = [{ name: "echo_session", value: "offline", url: base }, { name: "echo_user", value: "offline", url: base }];
 const browser = await chromium.launch({ channel: "chrome" });
 const assert = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -12,13 +15,14 @@ const assert = (condition, message) => {
 
 async function visit(path, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, ...options });
+  await context.addCookies(people ? (await people.guest(base)).cookies : pretend);
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   page.problems = [];
   page.on("pageerror", (error) => page.problems.push(`page error: ${error.message}`));
   page.on("console", (message) => message.type() === "error" && !(process.env.OFFLINE && message.location().url.includes("/api/")) && page.problems.push(`console: ${message.text()}`));
   await page.goto(base + path);
-  await page.locator("main > *").first().waitFor();
+  await page.locator("nav").first().waitFor({ state: "attached" });
   return page;
 }
 const shoot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png` });
@@ -285,4 +289,5 @@ await Promise.all(
   }),
 );
 await browser.close();
+await people?.removeGuests();
 process.exit(failed ? 1 : 0);

@@ -2,7 +2,8 @@
 
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { onExternalSave } from "@/lib/storage";
+import { PERSON, type Person } from "@/lib/owner";
+import { onExternalSave, readRecord } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import { startSync } from "@/lib/sync";
 import { useUi } from "@/lib/ui-store";
@@ -21,7 +22,17 @@ export function Shell({ children }: { children: ReactNode }) {
     return onExternalSave(() => void useStore.persist.rehydrate());
   }, []);
 
-  useEffect(() => (status === "ready" ? startSync() : undefined), [status]);
+  const read = status === "ready" || status === "arriving";
+  useEffect(() => (read ? startSync() : undefined), [read]);
+
+  // Only the tab that syncs asks the server who this is. The others, and an offline start, read what it wrote down.
+  useEffect(() => {
+    if (status !== "ready") return;
+    readRecord<Person>(PERSON).then(
+      (person) => person && !useUi.getState().person && useUi.getState().set({ person }),
+      () => {},
+    );
+  }, [status]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

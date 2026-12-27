@@ -36,6 +36,7 @@ npm run dev                         # http://localhost:3000
 npm run lint && npx tsc --noEmit    # after every change
 npm test                            # budgets, chunks, grounding, ranking. Offline, a few seconds
 npm run check:ui                    # main flows in installed Chrome, needs the app running
+npm run check:signin                # sign-in with a stand-in for Google, see the top of the script for how to run it
 npm run check:search                # search end to end, needs the app running
 npm run check:echo                  # recall, memory, grounding with real Gemini, needs the app running
 npm run check:relations             # connections and combining with real Gemini. Needs no app or database
@@ -56,4 +57,5 @@ The checks take a URL: `npm run check:ui -- http://localhost:3100`.
   and `check:relations` after `src/server/insight`.
 - Logs carry sizes, ids and timings, never what people wrote.
 - Test interface changes in `npm run dev` as well as a build. React mounts twice in dev, which has hidden a bug before.
-- `check:ui` saves real guests to the configured database. Point `MONGODB_DB` at a scratch database when running it.
+- The live checks make temporary people in the configured database and remove them. Point `MONGODB_DB` at a scratch one anyway.
+- Run `check:signin` after touching `src/server/signin.ts`, `google.ts`, `accounts.ts`, `session.ts`, or how `sync.ts` tells people apart.

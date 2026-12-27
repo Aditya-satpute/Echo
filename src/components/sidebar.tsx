@@ -12,6 +12,7 @@ import { useStore } from "@/lib/store";
 import { setTheme, useTheme } from "@/lib/theme";
 import type { Folder, Note } from "@/lib/types";
 import { useUi } from "@/lib/ui-store";
+import { AccountMenu } from "./account-menu";
 import { EchoFigure } from "./echo";
 import { Menu } from "./menu";
 import { NoteIcon } from "./note-row";
@@ -140,6 +141,7 @@ export function Sidebar() {
         <button className={row} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />} Use {theme === "dark" ? "light" : "dark"} theme
         </button>
+        <AccountMenu />
       </div>
     </nav>
   );

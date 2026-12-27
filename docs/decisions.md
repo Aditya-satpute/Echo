@@ -2,6 +2,18 @@
 
 Newest first. Each says what was chosen, why, and what it costs. If one is replaced, mark it "Replaced by" and keep it.
 
+## 2026-12-27: Sign-in is required, and replaces guests
+
+An account means the notes are found again in any browser, and the app is not open to anonymous use of Gemini. Keeping guests with
+optional sign-in was the alternative. Existing guests become the person who signs in, so nothing moves. **Cost:** nobody can try the
+app before signing in.
+
+## 2026-12-27: Google sign-in is our own small code
+
+Sessions and users already existed, so only Google's two requests were missing. Auth.js would bring its own tables and sessions, and
+its version 5, made for the App Router, is still a beta. The variable names and callback address follow Auth.js, so switching stays easy. **Cost:** we look after
+the state, nonce and PKCE checks, which `npm run check:signin` tests.
+
 ## 2026-12-27: Gemini finds connections, and quotes prove them
 
 Shared words connected notes that had nothing to do with each other. Now a connection needs a reason and an exact quote from both
@@ -67,6 +79,8 @@ Typing never waits for the network and the app works offline. Going through the 
 reason about but slower. **Cost:** a sync layer, and real two-way sync still to build for several devices.
 
 ## 2026-12-27: Guest accounts before Google sign-in
+
+**Replaced by** "Sign-in is required, and replaces guests".
 
 Private search needs to know who is asking, and there was no sign-in. Each browser gets a real user and session that Google
 can later attach to, so no notes need moving. **Cost:** anyone can create guests, which matters before going public.

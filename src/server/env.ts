@@ -12,6 +12,10 @@ function required(name: string) {
 export const env = {
   mongoUri: () => required("MONGODB_URI"),
   mongoDb: () => required("MONGODB_DB"),
+  googleId: () => required("AUTH_GOOGLE_ID"),
+  googleSecret: () => required("AUTH_GOOGLE_SECRET"),
+  /** Where the app is reached, if the request headers don't say it right, such as "https://example.com". */
+  publicUrl: () => read("AUTH_URL"),
   geminiKey: () => required("GEMINI_API_KEY"),
   embeddingModel: () => read("GEMINI_EMBEDDING_MODEL") ?? "gemini-embedding-001",
   /** Answers, rewrites questions and summarises. The second one steps in when the first is overloaded. */

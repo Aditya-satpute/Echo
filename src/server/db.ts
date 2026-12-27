@@ -5,7 +5,7 @@ import { env } from "./env";
 
 export interface UserDoc {
   _id: ObjectId;
-  /** A guest has no sign-in yet. Linking an account turns the same user into a member, notes and all. */
+  /** Guests are from before sign-in, and no new ones are made. Signing in turns one into a member, notes and all. */
   kind: "guest" | "member";
   name: string | null;
   email: string | null;
