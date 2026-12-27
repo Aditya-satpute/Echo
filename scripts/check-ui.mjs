@@ -1,5 +1,6 @@
 // Drives the main flows in installed Chrome against a running app.
 // Usage: node scripts/check-ui.mjs [baseUrl] [screenshotDir]
+// With OFFLINE=1 the app may run without a database, so refused API calls are not a problem.
 import { chromium } from "playwright-core";
 
 const base = process.argv[2] ?? "http://localhost:3000";
@@ -15,7 +16,7 @@ async function visit(path, options = {}) {
   page.setDefaultTimeout(20_000);
   page.problems = [];
   page.on("pageerror", (error) => page.problems.push(`page error: ${error.message}`));
-  page.on("console", (message) => message.type() === "error" && page.problems.push(`console: ${message.text()}`));
+  page.on("console", (message) => message.type() === "error" && !(process.env.OFFLINE && message.location().url.includes("/api/")) && page.problems.push(`console: ${message.text()}`));
   await page.goto(base + path);
   await page.locator("main > *").first().waitFor();
   return page;
@@ -102,8 +103,11 @@ const checks = {
     await page.keyboard.press("Shift+Enter");
     await shoot(page, "search");
     await page.getByRole("button", { name: "Combine into one note" }).click();
-    await page.waitForURL(/\/note\//);
-    assert((await page.getByLabel("Title").inputValue()).includes(" + "), "combined title missing");
+    await page.getByText("Echo is writing a new note").waitFor();
+    await page.waitForURL(/\/note\//, { timeout: 60_000 });
+    const title = await page.getByLabel("Title").inputValue();
+    assert(title && !title.includes(" + "), "a combined note needs a title of its own");
+    await page.locator(".note-editor").getByText("Made from:").waitFor();
     await page.locator("[data-note-link]").nth(1).waitFor();
     await page.waitForTimeout(500);
     await shoot(page, "combined");
@@ -144,13 +148,18 @@ const checks = {
     const page = await visit("/relations");
     await page.locator("svg g[role=button]").first().waitFor();
     await shoot(page, "relations");
+    await page.getByRole("button", { name: /^Group: Showing up on bad days/ }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Combine these 2 notes" }).waitFor();
+    await page.getByText("“A habit survives when it is small enough to do on a bad day”").waitFor();
+    await shoot(page, "relations-group");
     const node = page.getByRole("button", { name: /^Small habits, honest ones, / });
     await node.locator("circle").last().click();
     await page.getByRole("link", { name: "Open note" }).waitFor();
     await shoot(page, "relations-selected");
     const link = page.getByRole("button", { name: "Link these notes" });
     const before = await link.count();
-    assert(before > 0, "nothing inferred for the habits note");
+    assert(before > 0, "nothing found for the habits note");
     await link.first().click();
     await page.waitForFunction((n) => [...document.querySelectorAll("button")].filter((b) => b.textContent.includes("Link these notes")).length < n, before);
     return page;

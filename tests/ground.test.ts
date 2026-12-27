@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Source } from "../src/server/echo/context";
-import { ground, isQuoted, NOTHING_FOUND, type Basis, type Draft } from "../src/server/echo/ground";
+import { isQuoted } from "../src/lib/quoted";
+import { ground, NOTHING_FOUND, type Basis, type Draft } from "../src/server/echo/ground";
 
 const at = new Date("2026-11-03");
 const source = (label: string, kind: Source["kind"], text: string): [string, Source] => [label, { label, kind, parentId: `id-${label}`, title: `Title ${label}`, text, at }];

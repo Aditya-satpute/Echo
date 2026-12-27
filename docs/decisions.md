@@ -2,6 +2,26 @@
 
 Newest first. Each says what was chosen, why, and what it costs. If one is replaced, mark it "Replaced by" and keep it.
 
+## 2026-12-27: Gemini finds connections, and quotes prove them
+
+Shared words connected notes that had nothing to do with each other. Now a connection needs a reason and an exact quote from both
+notes, checked by our code. Vectors alone were the alternative, but closeness gives no reason or title. **Cost:** a call of about
+10 seconds when notes changed, and nothing new is found while Gemini can't be reached.
+
+## 2026-12-27: Known connections stay, and new notes are added to them
+
+Asking about everything each time gave different groups each time. **Cost:** a title may age as a group grows. "Look again" starts over.
+
+## 2026-12-27: Combining writes a new note, with no fallback
+
+Pasting parts together is not combining. If Gemini can't be reached the person is told, and nothing is made.
+
+## 2026-12-27: Pages wait for the notes, not the frame around them
+
+The frame used to leave the page out until the notes were read. Next checks that a layout always renders its page, and printed
+a long error on every load. `when-ready.tsx` now does the waiting inside each page. Turning the check off was the alternative.
+Tailwind also only looks in `src`, so editing docs or tests no longer refreshes the app.
+
 ## 2026-12-27: Echo may talk normally, and each part says where it comes from
 
 Every sentence used to need a quote, so "who are you" and "list my folders" failed. Now only claims about the person need one.
@@ -87,6 +107,8 @@ unrelated notes look related.
 follow Notion's app.
 
 ## 2026-12-26: Understanding starts as word statistics behind one file
+
+Replaced for relations by "Gemini finds connections" (2026-12-27). Word search remains.
 
 Relations and Echo's answers go through `knowledge.ts`, so they could be useful before any AI and be replaced without
 touching the interface. Search was the first to move to the server.

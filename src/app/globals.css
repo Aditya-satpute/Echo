@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Only src holds class names. Without this, editing a doc or a test would rebuild the styles and refresh the page. */
+@import "tailwindcss" source("..");
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

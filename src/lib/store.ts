@@ -1,22 +1,22 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { blocksToLinks, blocksToText, h, noteLink, p, quote } from "./blocks";
-import { createSeed } from "./seed";
+import { blocksToLinks, blocksToText } from "./blocks";
+import { createSeed, sampleStudy } from "./seed";
 import { createIdbStorage } from "./storage";
-import type { Folder, Message, Note, StoredBlock, Thread } from "./types";
+import type { Folder, Message, Note, Study, Thread } from "./types";
 import { useUi } from "./ui-store";
 
 interface Data {
   notes: Record<string, Note>;
   folders: Record<string, Folder>;
   threads: Record<string, Thread>;
+  study: Study;
 }
 
 interface Store extends Data {
   status: "loading" | "ready" | "failed";
   createNote: (init?: Partial<Pick<Note, "title" | "folderId" | "tags" | "content" | "icon" | "category">>) => string;
   updateNote: (id: string, patch: Partial<Omit<Note, "id" | "text" | "links">>) => void;
-  combineNotes: (ids: string[]) => string;
   trashNote: (id: string) => void;
   restoreNote: (id: string) => void;
   deleteNote: (id: string) => void;
@@ -44,6 +44,7 @@ export const useStore = create<Store>()(
       notes: {},
       folders: {},
       threads: {},
+      study: { groups: [], read: {} },
       status: "loading",
 
       createNote: (init = {}) => {
@@ -93,24 +94,6 @@ export const useStore = create<Store>()(
             },
           };
         }),
-
-      combineNotes: (ids) => {
-        const sources = ids.map((id) => get().notes[id]).filter(Boolean);
-        const content: StoredBlock[] = [p("What do these have in common?"), p()];
-        for (const note of sources) {
-          content.push(h(note.title || "Untitled"));
-          content.push(...note.text.split("\n").slice(0, 3).map(quote));
-          content.push(p("From ", noteLink(note.id, note.title || "Untitled")));
-        }
-        const folders = new Set(sources.map((note) => note.folderId));
-        return get().createNote({
-          title: sources.map((note) => note.title || "Untitled").join(" + "),
-          icon: "🧩",
-          folderId: folders.size === 1 ? sources[0].folderId : null,
-          tags: [...new Set(sources.flatMap((note) => note.tags))],
-          content,
-        });
-      },
 
       trashNote: (id) => {
         set(({ notes }) => (notes[id] ? { notes: { ...notes, [id]: { ...notes[id], trashedAt: Date.now() } } } : {}));
@@ -232,8 +215,8 @@ export const useStore = create<Store>()(
         const failed = error !== null;
         if (useUi.getState().saveFailed !== failed) useUi.getState().set({ saveFailed: failed });
       }),
-      partialize: ({ notes, folders, threads }) => ({ notes, folders, threads }),
-      merge: (saved, current) => ({ ...current, ...((saved as Data | undefined) ?? createSeed()) }),
+      partialize: ({ notes, folders, threads, study }) => ({ notes, folders, threads, study }),
+      merge: (saved, current) => ({ ...current, study: sampleStudy(), ...((saved as Data | undefined) ?? createSeed()) }),
       onRehydrateStorage: () => (_state, error) => {
         // Only on the first load: setting state again here would echo saves between tabs forever.
         if (error) {

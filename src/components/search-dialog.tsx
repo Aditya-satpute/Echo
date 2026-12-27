@@ -4,7 +4,9 @@ import { Check, Combine, LoaderCircle, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { plural, titleOf } from "@/lib/format";
-import { relatedTo, searchNotes } from "@/lib/knowledge";
+import { useCombine } from "@/lib/combine";
+import { searchNotes } from "@/lib/knowledge";
+import { reasonOf, relatedTo } from "@/lib/relations";
 import { useStore } from "@/lib/store";
 import type { Note } from "@/lib/types";
 import { useUi } from "@/lib/ui-store";
@@ -24,7 +26,7 @@ const MOST = 10;
 
 export function SearchDialog() {
   const router = useRouter();
-  const { notes, combineNotes } = useStore();
+  const { notes, study } = useStore();
   const setUi = useUi((state) => state.set);
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
@@ -65,17 +67,17 @@ export function SearchDialog() {
       hits.push({ note, detail: excerpt, group: "Matches" });
     }
     const nearby = hits.length
-      ? relatedTo(notes, hits[0].note.id).filter(({ note }) => !found.has(note.id)).slice(0, 3)
+      ? relatedTo(notes, study, hits[0].note.id).filter(({ note }) => !found.has(note.id)).slice(0, 3)
       : [];
     return [
       ...hits,
       ...nearby.map(({ note, relation }) => ({
         note,
-        detail: relation.shared.length ? `Shares ${relation.shared.slice(0, 3).join(", ")}` : "Linked by you",
+        detail: reasonOf(relation),
         group: `Close to “${titleOf(hits[0].note)}”`,
       })),
     ];
-  }, [notes, query, response]);
+  }, [notes, study, query, response]);
 
   const cursor = Math.max(0, rows.findIndex(({ note }) => note.id === chosen));
   const status = loading
@@ -93,6 +95,7 @@ export function SearchDialog() {
     close();
     router.push(href);
   };
+  const { combine, writing, problem } = useCombine((id) => go(`/note/${id}`));
   const toggle = (id: string) =>
     setPicked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
 
@@ -187,13 +190,17 @@ export function SearchDialog() {
         <div className="flex min-h-11 items-center gap-2 border-t border-line px-3 py-1.5">
           {picked.length > 0 ? (
             <>
-              <span className="flex-1 text-soft">{picked.length === 1 ? "Select one more to combine" : `${picked.length} notes selected`}</span>
+              <span role="status" className={`flex-1 ${problem ? "text-danger" : "text-soft"}`}>
+                {writing
+                  ? "Echo is writing a new note from these. Closing this stops it."
+                  : problem || (picked.length === 1 ? "Select one more to combine" : `${picked.length} notes selected`)}
+              </span>
               <button
-                disabled={picked.length < 2}
-                onClick={() => go(`/note/${combineNotes(picked)}`)}
-                className="btn btn-primary"
+                disabled={picked.length < 2 || writing}
+                onClick={() => void combine(picked)}
+                className="btn btn-primary shrink-0"
               >
-                <Combine size={16} /> Combine into one note
+                {writing ? <LoaderCircle size={16} className="animate-spin" /> : <Combine size={16} />} {writing ? "Writing…" : "Combine into one note"}
               </button>
             </>
           ) : query.trim() ? (
@@ -204,7 +211,7 @@ export function SearchDialog() {
               <EchoFigure size={26} alt="" className="shrink-0" /> <span className="truncate">Ask Echo about “{query.trim()}”</span>
             </button>
           ) : (
-            <p className="px-1 text-xs text-soft">Tick two or more notes to combine them into one.</p>
+            <p className="px-1 text-xs text-soft">Tick two or more notes and Echo writes one new note from them.</p>
           )}
         </div>
       </div>

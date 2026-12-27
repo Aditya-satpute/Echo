@@ -81,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
             Your last change isn’t saved. This browser’s storage may be full. Copy anything important before closing.
           </p>
         )}
-        <main className="min-h-0 flex-1 overflow-hidden">{status === "ready" && children}</main>
+        <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
       </div>
 
       {searchOpen && status === "ready" && <SearchDialog />}

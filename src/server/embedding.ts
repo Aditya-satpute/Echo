@@ -113,7 +113,7 @@ async function embedBatch(queue: Collection<Embeddable>, batch: Waiting[]) {
 /** Tries again later: after 30 seconds, then a minute, up to an hour. */
 async function postpone(queue: Collection<Embeddable>, batch: Waiting[], error: unknown) {
   const reason = error instanceof GeminiError ? `Gemini ${error.status}: ${error.message}` : String(error);
-  console.error("Embedding postponed.", reason);
+  console.error("Embedding postponed.", reason.split("\n")[0].slice(0, 200));
   await queue.bulkWrite(
     batch.map(({ _id, embedding }) => ({
       updateOne: {

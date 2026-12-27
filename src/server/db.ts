@@ -168,7 +168,7 @@ async function connect() {
 }
 
 // On globalThis, because hot reload would otherwise open a new pool on every edit.
-const shared = globalThis as { echoDb?: ReturnType<typeof connect>; echoDbRetryAt?: number };
+const shared = globalThis as { echoDb?: ReturnType<typeof connect>; echoDbRetryAt?: number; echoDbDown?: true };
 
 /** How long to wait after a failure before trying again. */
 const PAUSE = 15_000;
@@ -177,15 +177,17 @@ function attempt() {
   const connecting = connect();
   connecting.then(
     () => {
+      if (shared.echoDbDown) console.log("MongoDB is back.");
       shared.echoDb = connecting;
-      shared.echoDbRetryAt = undefined;
+      shared.echoDbDown = shared.echoDbRetryAt = undefined;
     },
     (error) => {
       shared.echoDbRetryAt = Date.now() + PAUSE;
-      console.error(
-        "MongoDB can't be reached. If the message mentions an SSL alert, add this computer's IP address in Atlas under Network Access.",
-        error instanceof Error ? error.message : error,
-      );
+      if (shared.echoDbDown) return; // Once per outage is enough.
+      shared.echoDbDown = true;
+      const message = error instanceof Error ? error.message.trim() : String(error);
+      const hint = message.includes("SSL alert") ? " Add this computer's IP address in Atlas under Network Access." : "";
+      console.error(`MongoDB can't be reached, so notes stay in the browser for now.${hint} (${message.slice(0, 200)})`);
     },
   );
   return connecting;

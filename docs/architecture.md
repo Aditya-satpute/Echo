@@ -19,12 +19,13 @@ Search pop-up ──> knowledge.ts                                 word matches 
 
 | Path | What it holds |
 | --- | --- |
-| `src/app` | Routes. Pages are thin and render a view from `src/components` |
+| `src/app` | Routes. Pages are thin and render a view from `src/components` inside `<WhenReady>`, which waits for the notes |
 | `src/app/api` | Route handlers. Also thin: read the request, call `src/server` |
 | `src/server` | Server only: sessions, database, embeddings, search |
 | `src/server/echo` | How Echo answers and remembers, see [ai-system.md](ai-system.md#how-echo-answers) |
+| `src/server/insight` | What connects notes, and combining them, see [ai-system.md](ai-system.md#what-connects-notes) |
 | `src/components` | The interface, one `*-view.tsx` per screen. `shell.tsx` is the frame, `page.tsx` the top bar and scroll area |
-| `src/lib` | Shared and browser code: store, sync, word search and relations, formatting |
+| `src/lib` | Shared and browser code: store, sync, word search, relations, formatting |
 | `tests` | Tests that need no network |
 | `scripts` | Live checks, database tools, and the scripts that make Echo's artwork |
 
@@ -32,6 +33,7 @@ Search pop-up ──> knowledge.ts                                 word matches 
 
 - `store.ts` holds notes, folders and discussions, and is the only place that changes them. It saves to IndexedDB through
   `storage.ts`, which also tells other open tabs.
+- The store also holds `study`, what Echo found between the notes. It can be rebuilt, so it is not synced.
 - `ui-store.ts` holds what is not saved: open dialogs, toasts, the sidebar.
 - `sync.ts` sends what changed about two seconds after typing stops. Details are in [database.md](database.md#sync).
 - `theme-script.ts` runs before first paint so the theme and sidebar width don't flash.
@@ -39,7 +41,8 @@ Search pop-up ──> knowledge.ts                                 word matches 
 ## API
 
 Every route except `/api/session` and `/api/echo` needs the session cookie and answers 401 without it. `/api/echo` can't check
-a session, so it only accepts this site's own pages, 20 times a minute in total.
+a session, so it only accepts this site's own pages, 20 times a minute in total. `/api/relations` and `/api/combine` need the cookie, but while the database can't be reached
+they work the same way.
 
 | Route | Does |
 | --- | --- |
@@ -50,6 +53,8 @@ a session, so it only accepts this site's own pages, 20 times a minute in total.
 | `PUT`, `DELETE /api/threads/[id]` | Saves a discussion, adding only messages that are new, or deletes it with its memory |
 | `POST /api/threads/[id]/reply` | `{ messageId }` to Echo's answer. One answer per message, however often it is asked |
 | `POST /api/echo` | Echo's answer from what the browser sends. Only works while the database can't be reached |
+| `POST /api/relations` | `{ notes, fresh?, groups? }` to groups of connected notes. Reads what is sent, stores nothing |
+| `POST /api/combine` | `{ notes }` to the title and blocks of a new note. Stores nothing |
 | `POST /api/search` | `{ query, limit? }` to ranked notes with snippets |
 
 `src/server/http.ts` wraps them all: it finds the user, hides internal errors and limits bodies to 4 MB.

@@ -1,6 +1,6 @@
 import "server-only";
 import { currentUserId } from "./session";
-import type { ObjectId } from "mongodb";
+import { MongoNetworkError, MongoServerSelectionError, type ObjectId } from "mongodb";
 
 /** An error whose message is safe to show. */
 export class HttpError extends Error {
@@ -17,6 +17,9 @@ export async function respond(action: () => Promise<unknown>) {
     return Response.json((await action()) ?? { ok: true });
   } catch (error) {
     if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });
+    if (error instanceof MongoServerSelectionError || error instanceof MongoNetworkError) {
+      return Response.json({ error: "The database can’t be reached." }, { status: 503 }); // db.ts has logged it.
+    }
     console.error("Request failed:", error);
     return Response.json({ error: "Something went wrong on the server." }, { status: 503 });
   }

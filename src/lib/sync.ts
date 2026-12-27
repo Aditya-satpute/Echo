@@ -1,3 +1,4 @@
+import { hashText } from "./hash";
 import { readRecord, writeRecord } from "./storage";
 import { useStore } from "./store";
 import type { Folder, Note, Thread } from "./types";
@@ -39,21 +40,11 @@ async function call(path: string, method: string, body?: unknown) {
 
 const hashes = new WeakMap<Item, string>();
 
-/** cyrb53. Items are never changed in place, so each version is hashed once. */
+/** Items are never changed in place, so each version is hashed once. */
 function hashOf(item: Item) {
   const known = hashes.get(item);
   if (known) return known;
-  const text = JSON.stringify(item);
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  const hash = (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  const hash = hashText(JSON.stringify(item));
   hashes.set(item, hash);
   return hash;
 }
@@ -169,7 +160,7 @@ async function run(signal: AbortSignal) {
       if (unchanged(now, before)) await nextChange(signal);
     } catch (error) {
       if (signal.aborted) return;
-      console.warn("Sync will try again.", error);
+      console.warn("Sync will try again.", String(error));
       await nextChange(signal, retry);
       retry = Math.min(LAST_RETRY, retry * 2);
     }

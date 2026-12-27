@@ -1,13 +1,11 @@
 /**
- * The seam between the interface and "understanding".
- *
- * Everything the UI knows about meaning (search, relations, what Echo says)
- * goes through the functions exported here. They run in the browser on word
- * statistics (TF-IDF). The search dialog shows `searchNotes` at once, then the
- * server's keyword and meaning search (src/server/search.ts) takes over. When
- * RAG and an LLM arrive, replace the other bodies and keep the signatures.
+ * Word search, and what Echo can say without asking the server. Runs in the browser on word statistics (TF-IDF). The
+ * search dialog shows `searchNotes` at once, then the server's keyword and meaning search (src/server/search.ts) takes
+ * over. What connects notes is in relations.ts.
  */
-import type { Message, Note, Quote, Relation, SearchHit } from "./types";
+import { plural, titleOf } from "./format";
+import { membersOf, relatedTo, webOf } from "./relations";
+import type { Message, Note, Quote, SearchHit, Study } from "./types";
 
 const STOP = new Set(
   `a about above after again all also always am an and any are as at be because been before being below between both but by can cannot could did do does doing don done down during each even ever every few first for from further get gets getting go goes going got had has have having he her here hers him his how i if in into is it its itself just keep know less let like look made make makes making many may maybe me mean might mine more most much must my myself need never new no nor not nothing now of off often on once one only or other our out over own people put rather really same say says see she should since so some something still such take than that the their them then there these they thing things think this those though through thing to too two under until up us use used very want was way we well went were what when where whether which while who why will with without would yes yet you your yours day today time lot back every last week note notes echo tell situation another ones happens happen part parts leaves leave left gives give`
@@ -166,70 +164,6 @@ export function searchNotes(notes: Record<string, Note>, query: string, limit = 
   return hits.sort((x, y) => y.score - x.score).slice(0, limit);
 }
 
-const INFER_THRESHOLD = 0.075;
-const MAX_INFERRED_PER_NOTE = 4;
-let cachedRelations: { key: Record<string, Note>; value: Relation[] } | null = null;
-
-export function findRelations(notes: Record<string, Note>): Relation[] {
-  if (cachedRelations?.key === notes) return cachedRelations.value;
-  const index = buildIndex(notes);
-  const list = [...index.entries.values()];
-  const linked: Relation[] = [];
-  const inferred: Relation[] = [];
-
-  for (let i = 0; i < list.length; i++) {
-    for (let j = i + 1; j < list.length; j++) {
-      const a = list[i];
-      const b = list[j];
-      const [small, large] = a.weights.size < b.weights.size ? [a, b] : [b, a];
-      let similarity = 0;
-      const overlap: [string, number][] = [];
-      for (const [key, weight] of small.weights) {
-        const other = large.weights.get(key);
-        if (!other) continue;
-        similarity += weight * other;
-        overlap.push([key, weight * other]);
-      }
-      const isLinked = a.note.links.includes(b.note.id) || b.note.links.includes(a.note.id);
-      if (!isLinked && (similarity < INFER_THRESHOLD || overlap.length < 2)) continue;
-      const shared = overlap
-        .sort((x, y) => y[1] - x[1])
-        .slice(0, 4)
-        .map(([key]) => index.surface.get(key) ?? key);
-      const relation: Relation = {
-        a: a.note.id,
-        b: b.note.id,
-        strength: Math.min(1, similarity * 2.2 + (isLinked ? 0.4 : 0)),
-        kind: isLinked ? "linked" : "inferred",
-        shared,
-      };
-      (isLinked ? linked : inferred).push(relation);
-    }
-  }
-
-  const used = new Map<string, number>();
-  const kept = inferred
-    .sort((x, y) => y.strength - x.strength)
-    .filter(({ a, b }) => {
-      const countA = used.get(a) ?? 0;
-      const countB = used.get(b) ?? 0;
-      if (countA >= MAX_INFERRED_PER_NOTE || countB >= MAX_INFERRED_PER_NOTE) return false;
-      used.set(a, countA + 1);
-      used.set(b, countB + 1);
-      return true;
-    });
-
-  const value = [...linked, ...kept].sort((x, y) => y.strength - x.strength);
-  cachedRelations = { key: notes, value };
-  return value;
-}
-
-export function relatedTo(notes: Record<string, Note>, noteId: string) {
-  return findRelations(notes)
-    .filter((relation) => relation.a === noteId || relation.b === noteId)
-    .map((relation) => ({ relation, note: notes[relation.a === noteId ? relation.b : relation.a] }));
-}
-
 export interface EchoPrompt {
   key: string;
   /** The full question, asked inside a discussion. */
@@ -241,25 +175,22 @@ export interface EchoPrompt {
   quotes: Quote[];
 }
 
-const titleOf = (note: Note) => note.title || "Untitled";
-
 /** Questions Echo can ask, built only from what is in the notes. */
-export function echoPrompts(notes: Record<string, Note>): EchoPrompt[] {
+export function echoPrompts(notes: Record<string, Note>, study: Study): EchoPrompt[] {
   const index = buildIndex(notes);
-  const pairs: EchoPrompt[] = findRelations(notes)
-    .filter(({ a, b, kind }) => kind === "inferred" && notes[a].folderId !== notes[b].folderId)
-    .slice(0, 6)
-    .map(({ a, b, shared }) => {
-      const stems = shared.map(stem);
-      const subject = shared.slice(0, 2).join(" and ");
-      return {
-        key: `pair-${a}-${b}`,
-        text: `You keep “${titleOf(notes[a])}” and “${titleOf(notes[b])}” in different places, but both come back to ${subject}. Do you ever think about them as the same idea?`,
-        short: `Have you noticed how often ${subject} come up in your notes?`,
-        invite: `Let’s discuss ${subject}, and why you keep coming back to them.`,
-        quotes: [a, b].map((id) => ({ noteId: id, excerpt: bestSentence(notes[id], stems, index.idf) })),
-      };
-    });
+  const pairs: EchoPrompt[] = webOf(notes, study).groups.map((group) => {
+    // The pair the person is least likely to have noticed: strong, and kept in different places.
+    const [{ a, b, why, quotes }] = [...group.ties].sort(
+      (x, y) => Number(notes[y.a].folderId !== notes[y.b].folderId) - Number(notes[x.a].folderId !== notes[x.b].folderId) || y.strength - x.strength,
+    );
+    return {
+      key: `group-${group.id}`,
+      text: `“${titleOf(notes[a])}” and “${titleOf(notes[b])}” seem connected. ${why} Do you see it the same way?`,
+      short: `${plural(membersOf(group).length, "note")} of yours meet at “${group.title}”. Had you noticed?`,
+      invite: `Let’s discuss “${group.title}”, and why you keep coming back to it.`,
+      quotes: [a, b].map((id, side) => ({ noteId: id, excerpt: quotes[side] })),
+    };
+  });
 
   const asked: EchoPrompt[] = [];
   for (const { note } of index.entries.values()) {
@@ -284,8 +215,8 @@ export function echoPrompts(notes: Record<string, Note>): EchoPrompt[] {
 }
 
 /** One prompt a day, so Home and Discussion bring up the same thing. */
-export function promptOfTheDay(notes: Record<string, Note>, now = new Date()): EchoPrompt | null {
-  const prompts = echoPrompts(notes);
+export function promptOfTheDay(notes: Record<string, Note>, study: Study, now = new Date()): EchoPrompt | null {
+  const prompts = echoPrompts(notes, study);
   const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
   return prompts.length ? prompts[day % prompts.length] : null;
 }
@@ -293,6 +224,7 @@ export function promptOfTheDay(notes: Record<string, Note>, now = new Date()): E
 /** Echo's answer. Returns only passages that exist in the notes. */
 export async function askEcho(
   notes: Record<string, Note>,
+  study: Study,
   question: string,
 ): Promise<Pick<Message, "text" | "quotes" | "question">> {
   const found = searchNotes(notes, question, 3).filter((hit) => hit.excerpt);
@@ -306,7 +238,7 @@ export async function askEcho(
   }
   const deciding = /\b(should|would|decide|decision|choose|choice|better|or)\b/i.test(question);
   const top = hits[0].note;
-  const neighbour = relatedTo(notes, top.id).find(({ note }) => !hits.some((hit) => hit.note.id === note.id));
+  const neighbour = relatedTo(notes, study, top.id).find(({ note }) => !hits.some((hit) => hit.note.id === note.id));
   return {
     text: deciding
       ? "Going by what you’ve written, these are the things you’ve said matter here."

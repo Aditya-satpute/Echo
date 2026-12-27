@@ -1,6 +1,7 @@
 import { titleOf } from "./format";
-import { askEcho, relatedTo, searchNotes, type EchoPrompt } from "./knowledge";
+import { askEcho, searchNotes, type EchoPrompt } from "./knowledge";
 import { describeLibrary } from "./library";
+import { relatedTo } from "./relations";
 import { useStore } from "./store";
 import type { Message } from "./types";
 import { useUi } from "./ui-store";
@@ -14,12 +15,12 @@ export function startDiscussion(prompt: Pick<EchoPrompt, "text" | "quotes">) {
 }
 
 export function startDiscussionAbout(noteId: string) {
-  const { notes } = useStore.getState();
-  const nearest = relatedTo(notes, noteId)[0];
+  const { notes, study } = useStore.getState();
+  const nearest = relatedTo(notes, study, noteId)[0];
   const title = titleOf(notes[noteId]);
   return startDiscussion({
     text: nearest
-      ? `Let’s talk about “${title}”. It sits close to “${titleOf(nearest.note)}”. What do you think ties them together?`
+      ? `Let’s talk about “${title}”. It connects to “${titleOf(nearest.note)}”. ${nearest.relation.why ?? "You linked them yourself."} What do you make of that?`
       : `Let’s talk about “${title}”. What made you write it down?`,
     quotes: [],
   });
@@ -80,7 +81,7 @@ async function answerFromHere(threadId: string): Promise<Message> {
  * Gemini it can only quote notes that share words.
  */
 export async function answerLast(threadId: string) {
-  const { threads, notes, addMessage } = useStore.getState();
+  const { threads, notes, study, addMessage } = useStore.getState();
   const thread = threads[threadId];
   const question = thread?.messages.findLast(({ from }) => from === "you");
   if (!thread || !question) return;
@@ -93,7 +94,7 @@ export async function answerLast(threadId: string) {
       useUi.getState().notify(error.message);
       return;
     }
-    console.warn("Answering from the notes in this browser.", error);
+    console.warn("Answering from the notes in this browser.", String(error));
     try {
       addMessage(threadId, await answerFromHere(threadId));
       return;
@@ -102,9 +103,9 @@ export async function answerLast(threadId: string) {
         useUi.getState().notify(second.message);
         return;
       }
-      console.warn("Gemini can't be reached either.", second);
+      console.warn("Gemini can't be reached either.", String(second));
     }
-    const answer = await askEcho(notes, question.text);
+    const answer = await askEcho(notes, study, question.text);
     addMessage(threadId, { from: "echo", ...answer, text: `I can’t reach the part of me that thinks right now, so I only matched words. Try again in a minute. ${answer.text}` });
   }
 }

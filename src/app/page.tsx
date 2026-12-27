@@ -1,5 +1,10 @@
 import { HomeView } from "@/components/home-view";
+import { WhenReady } from "@/components/when-ready";
 
 export default function Page() {
-  return <HomeView />;
+  return (
+    <WhenReady>
+      <HomeView />
+    </WhenReady>
+  );
 }

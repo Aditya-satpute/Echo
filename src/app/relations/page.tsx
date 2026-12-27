@@ -1,5 +1,10 @@
 import { RelationsView } from "@/components/relations-view";
+import { WhenReady } from "@/components/when-ready";
 
 export default function Page() {
-  return <RelationsView />;
+  return (
+    <WhenReady>
+      <RelationsView />
+    </WhenReady>
+  );
 }

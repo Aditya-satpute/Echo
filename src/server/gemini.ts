@@ -74,10 +74,11 @@ const contentsOf = ({ system, text }: Prompt) => ({
 /**
  * Asks for JSON in a given shape. If a model is overloaded, slow, out of quota or cut short, the next one is tried and
  * then the first again, so one busy model does not mean no answer. `timeoutMs` is for each try.
+ * `think` lets the model reason first: slower and better. That counts towards `maxOutput`.
  */
 export async function generateJson<T>(
   prompt: Prompt,
-  options: { schema: object; maxOutput: number; timeoutMs: number; temperature?: number },
+  options: { schema: object; maxOutput: number; timeoutMs: number; temperature?: number; think?: "medium" | "high" },
 ): Promise<{ value: T; usage: Usage }> {
   let failure: unknown;
   const [first, ...others] = new Set(env.chatModels());
@@ -95,6 +96,8 @@ export async function generateJson<T>(
           responseJsonSchema: options.schema,
           maxOutputTokens: options.maxOutput,
           temperature: options.temperature ?? 0.3,
+          // The fallback model can think for over a minute at "high".
+          ...(options.think && { thinkingConfig: { thinkingLevel: model === first ? options.think : "low" } }),
         },
       });
       const [candidate] = result.candidates ?? [];

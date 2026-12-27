@@ -1,3 +1,4 @@
+import { isQuoted, numbersIn } from "@/lib/quoted";
 import type { Quote } from "@/lib/types";
 import type { Source } from "./context";
 
@@ -31,21 +32,6 @@ export interface Grounded {
 }
 
 export const NOTHING_FOUND = "I couldn’t find anything about this in your notes or our discussions. Tell me a little more, and we can think it through together.";
-
-const plain = (text: string) =>
-  text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
-/** Whether the words really are in the source. Punctuation, case and a "…" in the middle are forgiven; words are not. */
-export function isQuoted(quote: string, source: string) {
-  const text = ` ${plain(source)} `;
-  const pieces = quote.split(/…|\.{3}/).map(plain).filter(Boolean);
-  if (!pieces.length) return false;
-  const whole = pieces.join(" ");
-  if (whole.length < 8 && whole !== text.trim()) return false; // "the" is in everything.
-  return pieces.every((piece) => text.includes(` ${piece} `));
-}
-
-const numbers = (text: string) => text.match(/\d[\d.,:]*\d/g) ?? [];
 
 /**
  * Checks each part by where it says it comes from. A claim about the person needs a source that was really sent and a
@@ -81,7 +67,7 @@ export function ground(draft: Draft, sources: Map<string, Source>, read = ""): G
     });
     const claim = basis === "notes" || !["app", "talk", "general"].includes(basis);
     const allowed = claim ? backed.map(({ source }) => `${source.text} ${source.title} ${source.at.toISOString()}`).join(" ") : read;
-    const invented = basis !== "general" && numbers(text).some((number) => !allowed.includes(number));
+    const invented = basis !== "general" && numbersIn(text).some((number) => !allowed.includes(number));
     if (invented || (claim && !backed.length)) {
       dropped++;
       continue;

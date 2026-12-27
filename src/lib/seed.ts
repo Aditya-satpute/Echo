@@ -1,5 +1,6 @@
 import { blocksToLinks, blocksToText, callout, h, li, noteLink, p, quote, todo } from "./blocks";
-import type { Folder, Note, StoredBlock } from "./types";
+import { versionOf } from "./relations";
+import type { Folder, Note, StoredBlock, Study, Tie } from "./types";
 
 const DAY = 86_400_000;
 
@@ -145,4 +146,43 @@ export function createSeed() {
   ]);
 
   return { folders, notes, threads: {} };
+}
+
+/** What connects the sample notes, written by hand so a first visit has something to show without asking Gemini. */
+export function sampleStudy(): Study {
+  const tie = (a: string, b: string, why: string, one: string, two: string, strength = 1): Tie => ({ a: `s-${a}`, b: `s-${b}`, why, quotes: [one, two], strength });
+  return {
+    read: Object.fromEntries(Object.values(createSeed().notes).map((note) => [note.id, versionOf(note)])),
+    groups: [
+      {
+        id: "s-attention", title: "Attention needs empty space", similarity: "Your best thinking comes when no screen claims it",
+        ties: [
+          tie("walks", "boredom", "Your ideas arrive in the gaps, on a walk or in a dull minute, not while you push.", "On a walk my attention goes soft", "Ideas arrive in the quiet minutes"),
+          tie("mornings", "boredom", "You fill quiet minutes with a screen, yet the hour without one gave you the most.", "I wrote more in that hour than all of yesterday", "I fill every quiet minute with a screen"),
+          tie("mornings", "deep-work", "Your phone-free hour works for the reason the book gives: nothing has left a residue yet.", "My attention is best before anything else has claimed it", "switching tasks leaves part of your attention behind"),
+          tie("deep-work", "tools", "You judge tools and work by the same test: whether they leave your attention whole.", "switching tasks leaves part of your attention behind", "A bad tool keeps asking to be looked at", 0.67),
+        ],
+      },
+      {
+        id: "s-leap", title: "Regret over playing safe", similarity: "You fear not trying more than you fear failing",
+        ties: [
+          tie("job", "regret", "You already answered part of the job question: looking back, waiting hurts you more than failing.", "I regret things I did not try more than things that failed", "I regret waiting more than I regret the choices that failed"),
+          tie("job", "friend", "Your friend took the exact step you are weighing, and you noticed how alive they were.", "I want to work on something small that I own", "left a safe job, started something small they own"),
+          tie("regret", "friend", "You call the safe option wisdom when tired, then ask yourself what you are waiting for.", "When I am tired I choose the safe option and call it wisdom", "What am I waiting for, exactly?", 0.67),
+        ],
+      },
+      {
+        id: "s-loops", title: "Slow feedback misleads", similarity: "Late feedback makes people overcorrect",
+        ties: [tie("systems", "feedback", "The rule you kept from the book is the one you apply to products: delay causes overcorrection.", "Delays in feedback loops make people overcorrect", "Long delays in feedback make a team overcorrect")],
+      },
+      {
+        id: "s-small", title: "Showing up on bad days", similarity: "Small, easy starts are what last",
+        ties: [tie("habits", "running", "Your running is your own habit rule in practice: small enough to do on a bad day.", "A habit survives when it is small enough to do on a bad day", "I practise it on bad days: shoes on, out of the door, small distance")],
+      },
+      {
+        id: "s-links", title: "Facts stick through connections", similarity: "What is connected is remembered, what is isolated fades",
+        ties: [tie("connections", "memory", "Your idea about knowledge and what you learned about recall say the same: isolated facts fade.", "Forgetting may be a missing connection, not a missing fact", "New facts stick when they connect to knowledge that is already there")],
+      },
+    ],
+  };
 }

@@ -12,7 +12,8 @@
     "embeddings:backfill": "tsx --conditions=react-server --env-file=.env scripts/backfill-embeddings.mts",
     "check:search": "tsx --conditions=react-server --env-file=.env scripts/check-search.mts",
     "test": "tsx --test tests/*.test.ts",
-    "check:echo": "tsx --conditions=react-server --env-file=.env scripts/check-echo.mts"
+    "check:echo": "tsx --conditions=react-server --env-file=.env scripts/check-echo.mts",
+    "check:relations": "tsx --conditions=react-server --env-file=.env scripts/check-relations.mts"
   },
   "dependencies": {
     "@blocknote/core": "^0.59.0",

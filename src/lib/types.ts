@@ -70,9 +70,38 @@ export interface Relation {
   b: string;
   /** 0 to 1. */
   strength: number;
-  kind: "linked" | "inferred";
-  /** Words both notes lean on, strongest first. */
-  shared: string[];
+  kind: "linked" | "found";
+  /** One of the two was written from the other by Echo. */
+  combined?: boolean;
+  /** What the two notes show together. Missing when only the person linked them. */
+  why?: string;
+  /** What each note says, first `a`, then `b`. */
+  quotes?: [string, string];
+}
+
+/** A connection Echo found, with its proof. */
+export type Tie = Required<Omit<Relation, "kind" | "combined">>;
+
+/** Connected notes that share one subject. A note is in one group at most. */
+export interface Group {
+  id: string;
+  title: string;
+  /** What they have in common, in a few words. */
+  similarity: string;
+  ties: Tie[];
+}
+
+/** What Echo made of the notes the last time it read them. Can be rebuilt at any time, so it is not synced. */
+export interface Study {
+  groups: Group[];
+  /** Note id to a hash of what was read. */
+  read: Record<string, string>;
+}
+
+/** What POST /api/combine returns. */
+export interface Combined {
+  title: string;
+  blocks: { kind: "heading" | "paragraph" | "bullet" | "todo" | "quote"; text: string }[];
 }
 
 export interface SearchHit {

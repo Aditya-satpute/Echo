@@ -22,7 +22,7 @@ const THINKING_MS = 900;
 export function DiscussionView() {
   const router = useRouter();
   const params = useSearchParams();
-  const { notes, threads, createThread, addMessage, deleteThread, createNote } = useStore();
+  const { notes, study, threads, createThread, addMessage, deleteThread, createNote } = useStore();
   const [draft, setDraft] = useState(params.get("ask") ?? "");
   const [thinking, setThinking] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -30,7 +30,7 @@ export function DiscussionView() {
 
   const thread: Thread | undefined = threads[params.get("thread") ?? ""];
   const past = useMemo(() => Object.values(threads).sort((a, b) => b.updatedAt - a.updatedAt), [threads]);
-  const prompt = useMemo(() => promptOfTheDay(notes), [notes]);
+  const prompt = useMemo(() => promptOfTheDay(notes, study), [notes, study]);
   const count = thread?.messages.length ?? 0;
 
   useEffect(() => {

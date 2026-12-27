@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { p } from "@/lib/blocks";
 import { greeting, timeAgo, titleOf } from "@/lib/format";
-import { findRelations, promptOfTheDay } from "@/lib/knowledge";
+import { promptOfTheDay } from "@/lib/knowledge";
+import { webOf } from "@/lib/relations";
 import { useStore } from "@/lib/store";
 import { useUi } from "@/lib/ui-store";
 import { EchoClip } from "./echo";
@@ -17,18 +18,18 @@ const heading = "mb-3 flex items-center gap-2 text-xs font-medium text-soft";
 
 export function HomeView() {
   const router = useRouter();
-  const { notes, folders, createNote, clearSamples } = useStore();
+  const { notes, study, folders, createNote, clearSamples } = useStore();
   const [thought, setThought] = useState("");
 
   const { recent, prompt, pairs, samples } = useMemo(() => {
     const all = Object.values(notes);
     return {
       recent: all.filter((note) => !note.trashedAt).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6),
-      prompt: promptOfTheDay(notes),
-      pairs: findRelations(notes).filter(({ kind }) => kind === "inferred").slice(0, 3),
+      prompt: promptOfTheDay(notes, study),
+      pairs: webOf(notes, study).relations.filter(({ kind }) => kind === "found").slice(0, 3),
       samples: all.filter((note) => note.sample).length,
     };
-  }, [notes]);
+  }, [notes, study]);
 
   const capture = (event: FormEvent) => {
     event.preventDefault();
@@ -101,14 +102,14 @@ export function HomeView() {
               <Link href="/relations" className="inline-link flex items-center gap-1 text-xs">See the web <ArrowRight size={13} /></Link>
             </div>
             <ul className="card divide-y divide-line">
-              {pairs.map(({ a, b, shared }) => (
+              {pairs.map(({ a, b, why }) => (
                 <li key={a + b} className="px-4 py-3">
                   <p>
                     <Link href={`/note/${a}`} className="font-medium hover:underline">{titleOf(notes[a])}</Link>
                     <span className="text-soft"> and </span>
                     <Link href={`/note/${b}`} className="font-medium hover:underline">{titleOf(notes[b])}</Link>
                   </p>
-                  <p className="mt-0.5 text-xs text-soft">Both mention {shared.slice(0, 3).join(", ")}</p>
+                  <p className="mt-0.5 text-xs text-soft">{why}</p>
                 </li>
               ))}
             </ul>

@@ -1,5 +1,10 @@
 import { FolderView } from "@/components/list-views";
+import { WhenReady } from "@/components/when-ready";
 
 export default function Page() {
-  return <FolderView />;
+  return (
+    <WhenReady>
+      <FolderView />
+    </WhenReady>
+  );
 }

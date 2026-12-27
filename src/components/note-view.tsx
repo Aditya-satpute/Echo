@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { plural, timeAgo, titleOf } from "@/lib/format";
-import { relatedTo } from "@/lib/knowledge";
+import { reasonOf, relatedTo } from "@/lib/relations";
 import { useStore } from "@/lib/store";
 import type { Folder, Note } from "@/lib/types";
 import { Menu } from "./menu";
@@ -280,13 +280,14 @@ function Connections({ note }: { note: Note }) {
   const router = useRouter();
   // Typing stays quick: relations catch up when the browser is free.
   const notes = useDeferredValue(useStore((state) => state.notes));
-  const related = useMemo(() => relatedTo(notes, note.id), [notes, note.id]);
+  const study = useStore((state) => state.study);
+  const related = useMemo(() => relatedTo(notes, study, note.id), [notes, study, note.id]);
 
   return (
     <aside className="border-t border-line px-5 py-5 xl:w-72 xl:shrink-0 xl:border-l xl:border-t-0">
       <h2 className="font-semibold">Connected notes</h2>
       <p className="mt-0.5 text-xs text-soft">
-        {related.length ? `${plural(related.length, "note")} on similar ground` : "Nothing yet. Keep writing, or type @ to link a note."}
+        {related.length ? `Connected to ${plural(related.length, "note")}` : "Nothing yet. Keep writing, or type @ to link a note."}
       </p>
       <ul className="mt-3 space-y-1">
         {related.map(({ relation, note: other }) => (
@@ -297,7 +298,7 @@ function Connections({ note }: { note: Note }) {
                 <span className="truncate font-medium">{titleOf(other)}</span>
               </span>
               <span className="mt-0.5 block text-xs text-soft">
-                {relation.kind === "linked" ? "Linked by you" : `Both mention ${relation.shared.slice(0, 3).join(", ")}`}
+                {reasonOf(relation)}
               </span>
             </Link>
           </li>

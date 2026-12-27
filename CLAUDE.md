@@ -38,6 +38,7 @@ npm test                            # budgets, chunks, grounding, ranking. Offli
 npm run check:ui                    # main flows in installed Chrome, needs the app running
 npm run check:search                # search end to end, needs the app running
 npm run check:echo                  # recall, memory, grounding with real Gemini, needs the app running
+npm run check:relations             # connections and combining with real Gemini. Needs no app or database
 npm run search:indexes              # state of the Atlas search indexes (-- --create makes them)
 npm run embeddings:backfill         # embeds notes with a missing or outdated vector (-- --memory rebuilds memory)
 ```
@@ -51,7 +52,8 @@ The checks take a URL: `npm run check:ui -- http://localhost:3100`.
 - Change notes only through `src/lib/store.ts`, and never in place. Sync and relations notice changes by reference.
 - Colours and shadows come from the tokens in `src/app/globals.css`. Check both light and dark.
 - Moving artwork needs a still version for people who prefer reduced motion.
-- Prompts and retrieval change behaviour in ways types can't catch. Run `check:echo` after touching `src/server/echo`.
+- Prompts and retrieval change behaviour in ways types can't catch. Run `check:echo` after touching `src/server/echo`,
+  and `check:relations` after `src/server/insight`.
 - Logs carry sizes, ids and timings, never what people wrote.
 - Test interface changes in `npm run dev` as well as a build. React mounts twice in dev, which has hidden a bug before.
 - `check:ui` saves real guests to the configured database. Point `MONGODB_DB` at a scratch database when running it.

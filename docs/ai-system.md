@@ -3,9 +3,10 @@
 | Feature | How it works now | Uses AI |
 | --- | --- | --- |
 | Search | Keywords and meaning, merged | Gemini embeddings |
-| Relations, "connections you haven't made" | Shared words (TF-IDF) | No |
+| Relations, "connections you haven't made" | Groups with a title, each connection proven by quotes | Gemini |
+| Combining notes | A new note written from the others | Gemini |
 | Echo's answers and memory | Retrieval from notes and discussions, then an LLM | Gemini |
-| Echo's topics on Home and Discussion | Templates around quotes from the notes | No |
+| Echo's topics on Home and Discussion | Templates around the groups found and questions in the notes | No |
 
 ## How Echo answers
 
@@ -48,6 +49,27 @@ Each answer logs one line, `echo.reply`: timings, tokens per part, what was left
 - **Every exchange, in every discussion**, as a passage with a vector. It is found like a note, when it fits the question.
 
 Memory is only included when the plan says the question depends on it.
+
+## What connects notes
+
+`src/lib/study.ts` asks when Relations is opened and a note is new or changed. `src/server/insight/relate.ts` answers.
+
+1. Gemini compares the notes sent (up to 150, 1,500 characters each) and returns groups: a title, what they share in a few
+   words, and connections with a reason, a quote from each note and a strength from 1 to 3. It thinks first ("high"), because
+   without that it found 2 to 4 connections in the sample notes, and with it 7.
+2. `groups.ts` drops a connection without a real quote on both sides or with strength 1. A note is in one group, and a group
+   must hang together, or its title would not be true of all of it.
+3. The browser keeps the result as `study`. What is known stays while its quotes are still in the notes, so an edit can remove a
+   connection at once. Only new and changed notes are asked about, and the answer is added (`addGroups`). "Look again" starts over.
+
+Lines starting "Related:" and notes with a "Made from:" line are left out, since the app wrote them. The sample notes come with a
+study written by hand (`seed.ts`). Rate limits are in `src/server/limit.ts`.
+
+## Combining notes
+
+`src/server/insight/combine.ts` writes a new note from 2 to 10 others, organised by idea. `draft.ts` drops blocks that name no
+source or bring a number of their own. If blocks were dropped, a note was ignored or over half was copied word for word, Echo
+tries once more. The browser adds "Made from:" with links. The originals are never changed.
 
 ## Embeddings
 
@@ -93,9 +115,12 @@ Backfill with `npm run embeddings:backfill`. Until it finishes, outdated notes a
 `npm run check:echo` asks real questions about known notes. On 2026-12-27 it found 12 of 12 expected notes, with the right
 one first for 9 of 10 questions, at a median of 2.3 seconds per answer. The set is small: add questions that go wrong to it.
 
+`npm run check:relations` checks that connections are meaningful (with notes that only look related) and that a combined note is
+newly written. It needs only the Gemini key.
+
 ## Next
 
-- Let `findRelations` and `echoPrompts` in `knowledge.ts` use vectors and an LLM.
+- Choose which notes to compare by their vectors, for people with more than 150.
 - A second model to judge whether each answer follows from its quotes, if misreadings turn out to be common.
 
 ## Privacy

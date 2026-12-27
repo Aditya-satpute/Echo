@@ -1,5 +1,10 @@
 import { TagView } from "@/components/list-views";
+import { WhenReady } from "@/components/when-ready";
 
 export default function Page() {
-  return <TagView />;
+  return (
+    <WhenReady>
+      <TagView />
+    </WhenReady>
+  );
 }

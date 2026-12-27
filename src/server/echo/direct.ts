@@ -3,14 +3,11 @@ import { randomUUID } from "node:crypto";
 import type { Message } from "@/lib/types";
 import { isReachable } from "../db";
 import { HttpError } from "../http";
+import { limit } from "../limit";
 import { date, fieldsOf, id, idOf, text } from "../input";
 import type { Turn } from "./context";
 import { priorityOf } from "./evidence";
 import { write } from "./write";
-
-/** For the whole server, since without the database nobody can be told apart. */
-const PER_MINUTE = 20;
-let recent: number[] = [];
 
 const list = (value: unknown, most: number) => (Array.isArray(value) ? value.slice(0, most).map(fieldsOf) : []);
 
@@ -22,9 +19,7 @@ const list = (value: unknown, most: number) => (Array.isArray(value) ? value.sli
 export async function replyDirectly(body: unknown): Promise<Message> {
   if (await isReachable()) throw new HttpError(409, "The database is back.");
   const now = Date.now();
-  recent = recent.filter((at) => now - at < 60_000);
-  if (recent.length >= PER_MINUTE) throw new HttpError(429, "That’s a lot of questions at once. Give me a minute.");
-  recent.push(now);
+  limit("echo", 20); // For everyone together, since without the database nobody can be told apart.
 
   const input = fieldsOf(body);
   const turns: Turn[] = list(input.turns, 12).map((turn) => ({
