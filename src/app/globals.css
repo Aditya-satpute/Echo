@@ -5,6 +5,7 @@
 /* Light values come from DESIGN-notion.md. It has no dark palette, so dark values are the ones Notion's app ships. */
 :root {
   color-scheme: light;
+  --side-width: 248px;
   --page: #ffffff;
   --side: #f6f5f4;
   --raised: #ffffff;

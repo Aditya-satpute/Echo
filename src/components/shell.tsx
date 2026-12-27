@@ -1,17 +1,19 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { onExternalSave } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import { useUi } from "@/lib/ui-store";
 import { ConfirmDialog } from "./confirm-dialog";
 import { SearchDialog } from "./search-dialog";
+import { SideHandle } from "./side-handle";
 import { Sidebar } from "./sidebar";
 
 export function Shell({ children }: { children: ReactNode }) {
   const status = useStore((state) => state.status);
   const { sidebarOpen, sidebarHidden, searchOpen, saveFailed, toast, set, dismiss } = useUi();
+  const [resizing, setResizing] = useState(false);
 
   useEffect(() => {
     void useStore.persist.rehydrate();
@@ -60,12 +62,15 @@ export function Shell({ children }: { children: ReactNode }) {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-62 shrink-0 overflow-hidden border-line bg-side transition-[transform,width,visibility] duration-200 ease-in-out md:static md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-62 shrink-0 overflow-hidden border-line bg-side md:static md:translate-x-0 ${
+          resizing ? "" : "transition-[transform,width,visibility] duration-200 ease-in-out"
+        } ${
           sidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full"
-        } ${sidebarHidden ? "md:invisible md:w-0" : "border-r md:visible"}`}
+        } ${sidebarHidden ? "md:invisible md:w-0" : "border-r md:visible md:w-[min(var(--side-width),50vw)]"}`}
       >
         {status === "ready" && <Sidebar />}
       </aside>
+      {!sidebarHidden && <SideHandle resizing={resizing} setResizing={setResizing} />}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {saveFailed && (

@@ -8,7 +8,7 @@ import { relatedTo, searchNotes } from "@/lib/knowledge";
 import { useStore } from "@/lib/store";
 import type { Note } from "@/lib/types";
 import { useUi } from "@/lib/ui-store";
-import { EchoFace } from "./echo";
+import { EchoFigure } from "./echo";
 import { NoteIcon } from "./note-row";
 
 interface Row {
@@ -162,7 +162,7 @@ export function SearchDialog() {
               onClick={() => go(`/discussion?ask=${encodeURIComponent(query.trim())}`)}
               className="btn btn-ghost min-w-0 shrink!"
             >
-              <EchoFace size={24} /> <span className="truncate">Ask Echo about “{query.trim()}”</span>
+              <EchoFigure size={26} alt="" className="shrink-0" /> <span className="truncate">Ask Echo about “{query.trim()}”</span>
             </button>
           ) : (
             <p className="px-1 text-xs text-soft">Tick two or more notes to combine them into one.</p>

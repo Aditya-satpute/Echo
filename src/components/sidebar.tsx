@@ -12,7 +12,7 @@ import { useStore } from "@/lib/store";
 import { setTheme, useTheme } from "@/lib/theme";
 import type { Folder, Note } from "@/lib/types";
 import { useUi } from "@/lib/ui-store";
-import { EchoFace } from "./echo";
+import { EchoFigure } from "./echo";
 import { Menu } from "./menu";
 import { NoteIcon } from "./note-row";
 import { Tag } from "./tag";
@@ -50,10 +50,10 @@ export function Sidebar() {
   const starred = live.filter((note) => note.favorite);
 
   return (
-    <nav aria-label="Main" className="group/side flex h-full w-62 flex-col">
+    <nav aria-label="Main" className="group/side flex h-full w-62 md:w-[min(var(--side-width),50vw)] flex-col">
       <div className={`space-y-px border-b px-2 pb-1.5 transition-colors duration-200 ${scrolled ? "border-line" : "border-transparent"}`}>
         <div className="flex h-11 items-center gap-2 pl-2">
-          <EchoFace size={22} />
+          <EchoFigure size={28} alt="" className="shrink-0" />
           <span className="min-w-0 flex-1 truncate font-semibold">Personal Space</span>
           <button
             aria-label="Close sidebar"

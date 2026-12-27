@@ -109,7 +109,7 @@ export function DiscussionView() {
             ) : (
               <div>
                 <div className="flex items-center gap-5 sm:gap-8">
-                  <EchoClip clip="book" className="w-28 sm:w-40" />
+                  <EchoClip clip="reading" className="w-28 sm:w-40" />
                   <div className="min-w-0 flex-1">
                     <h2 className="text-pretty text-[20px] font-semibold leading-[1.4] tracking-[-0.125px] sm:text-[22px] sm:font-bold sm:leading-[1.27] sm:tracking-[-0.25px]">
                       {prompt?.invite ?? "Let’s discuss whatever is on your mind. The more you write down, the more I can bring up."}

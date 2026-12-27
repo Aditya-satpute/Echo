@@ -39,4 +39,4 @@ only quotes existing notes. It is the one place to replace when adding embedding
 
 `public/echo.png` is the original artwork. `node scripts/make-echo-assets.mjs` derives the transparent cutout and the
 avatar from it. `python scripts/make-echo-clips.py` cuts Echo out of the videos in `public` and writes the moving
-versions: `echo-hello`, `echo-thinking` and `echo-book`. The book is drawn on, since no video has one.
+versions: `echo-hello`, `echo-thinking` and `echo-reading`. Name one, such as `reading`, to remake only that.

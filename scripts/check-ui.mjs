@@ -114,7 +114,7 @@ const checks = {
     await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)$/ }).waitFor();
     await page.getByRole("link", { name: "Talk to Echo" }).click();
     await page.waitForURL(/\/discussion$/);
-    await page.getByRole("img", { name: /holding an open book/ }).waitFor();
+    await page.getByRole("img", { name: /reading/ }).waitFor();
     await page.waitForTimeout(400);
     await shoot(page, "discussion-start");
     await page.getByRole("button", { name: "Start discussion" }).click();
@@ -196,6 +196,42 @@ const checks = {
     await page.goto(`${base}/note/s-connections`);
     await page.locator(".note-editor [contenteditable=true]").first().waitFor();
     await shoot(page, "note-dark");
+    return page;
+  },
+  async "resize sidebar"() {
+    const page = await visit("/");
+    const handle = page.getByRole("separator", { name: "Resize sidebar" });
+    const width = async () => (await page.locator("aside").boundingBox()).width;
+    const settle = (w) => page.waitForFunction((w) => Math.abs(document.querySelector("aside").offsetWidth - w) <= 1, w);
+    const drag = async (by, expected) => {
+      const box = await handle.boundingBox();
+      const x = box.x + box.width / 2;
+      await page.mouse.move(x, 400);
+      await page.mouse.down();
+      await page.waitForTimeout(100);
+      await page.mouse.move(x + by, 400, { steps: 8 });
+      await page.waitForTimeout(50); // Well short of the 200ms ease: the edge must keep up with the pointer.
+      assert(Math.abs((await width()) - expected) <= 1, `mid-drag the sidebar is ${await width()}, not ${expected}`);
+      await page.mouse.up();
+    };
+    const usual = await width();
+    await drag(110, usual + 110);
+    await settle(usual + 110);
+    await shoot(page, "sidebar-wide");
+    await page.reload();
+    await handle.waitFor();
+    assert(Math.abs((await width()) - usual - 110) <= 1, "width lost on reload");
+    await drag(-300, 200);
+    await settle(200);
+    await shoot(page, "sidebar-narrow");
+    await handle.dblclick();
+    await page.waitForFunction((w) => document.querySelector("aside").offsetWidth === w, usual);
+    await handle.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction((w) => document.querySelector("aside").offsetWidth > w, usual);
+    await page.keyboard.press("Control+\\");
+    await handle.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.querySelector("aside").offsetWidth === 0);
     return page;
   },
   async "phone"() {
