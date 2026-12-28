@@ -1,10 +1,10 @@
-import { blocksToLinks, blocksToText, callout, h, li, noteLink, p, quote, todo } from "./blocks";
-import { versionOf } from "./relations";
-import type { Folder, Note, StoredBlock, Study, Tie } from "./types";
+import { blocksToLinks, blocksToText, callout, h, li, noteLink, p, quote, todo } from "../src/lib/blocks";
+import { versionOf } from "../src/lib/relations";
+import type { Folder, Note, StoredBlock, Study, Tie } from "../src/lib/types";
 
 const DAY = 86_400_000;
 
-/** Sample notes, so search, relations and Echo have something to work with on day one. */
+/** Notes for the tests and `check:ui`. People never see these: what a new account gets is in src/lib/starter.ts. */
 export function createSeed() {
   const now = Date.now();
   const folders: Record<string, Folder> = {};
@@ -148,7 +148,7 @@ export function createSeed() {
   return { folders, notes, threads: {} };
 }
 
-/** What connects the sample notes, written by hand so a first visit has something to show without asking Gemini. */
+/** What connects the sample notes, written by hand so the checks have something to show without asking Gemini. */
 export function sampleStudy(): Study {
   const tie = (a: string, b: string, why: string, one: string, two: string, strength = 1): Tie => ({ a: `s-${a}`, b: `s-${b}`, why, quotes: [one, two], strength });
   return {

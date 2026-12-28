@@ -24,7 +24,8 @@ This one brings them back: it connects notes, asks about them and lets people qu
 | **Relations** | See notes in groups, each with a title and what its notes share. Every connection has a reason and a quote from both notes, and notes with nothing in common stay apart. Combine a group into a new note. Filter by "Linked by you" and "Found for you". Turn a found connection into a link |
 | **Account** | Nothing to sign up for: each browser gets a private guest account, copied to the cloud. Google sign-in is built but [switched off](architecture.md#sessions). When on, it is needed to open the app, gives the same notes in any browser, and adds signing out to the sidebar |
 
-A first visit starts with sample notes, which can be removed together. There are light and dark themes and a phone layout.
+A new account starts with nine short notes in two folders (Daily Routine, Project Echo) that show what the app does. They are the
+person's own copy: Echo answers from them, they can be edited, and Home offers to remove the unedited ones together. There are light and dark themes and a phone layout.
 
 ## Not built yet
 

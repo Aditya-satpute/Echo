@@ -35,7 +35,7 @@ notes in them. Create a new file only when a topic no longer fits an existing on
 npm run dev                         # http://localhost:3000
 npm run lint && npx tsc --noEmit    # after every change
 npm test                            # budgets, chunks, grounding, ranking. Offline, a few seconds
-npm run check:ui                    # main flows in installed Chrome, needs the app running
+npm run check:ui                    # main flows in installed Chrome, needs the app running. ONLY="phone" runs one
 npm run check:signin                # sign-in with a stand-in for Google, see the top of the script for how to run it
 npm run check:search                # search end to end, needs the app running
 npm run check:echo                  # recall, memory, grounding with real Gemini, needs the app running

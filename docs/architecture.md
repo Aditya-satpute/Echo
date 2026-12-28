@@ -26,6 +26,7 @@ Search pop-up ──> knowledge.ts                                 word matches 
 | `src/server/echo` | How Echo answers and remembers, see [ai-system.md](ai-system.md#how-echo-answers) |
 | `src/server/insight` | What connects notes, and combining them, see [ai-system.md](ai-system.md#what-connects-notes) |
 | `src/components` | The interface, one `*-view.tsx` per screen. `shell.tsx` is the frame, `page.tsx` the top bar and scroll area |
+| `src/lib/starter.ts`, `src/server/starter.ts` | The starter notes and what connects them, and giving each new account its copy |
 | `src/lib` | Shared and browser code: store, sync, word search, relations, formatting |
 | `tests` | Tests that need no network |
 | `scripts` | Live checks, database tools, and the scripts that make Echo's artwork |
@@ -49,7 +50,7 @@ they work the same way.
 | --- | --- |
 | `GET /api/auth/google` | Starts sign-in: `?to=` is the page to return to |
 | `GET /api/auth/callback/google` | Where Google sends people back. Opens the session |
-| `POST /api/session` | `{ known? }` to who is signed in, and whether the notes of `known` may join them |
+| `POST /api/session` | `{ known? }` to who is signed in, and whether the notes of `known` may join them. Gives a new account its starter notes |
 | `DELETE /api/session` | Signs this browser out |
 | `GET /api/notes` | All notes, folders and discussions, for a browser new to the account |
 | `PUT`, `DELETE /api/notes/[id]` | Saves or deletes a note. Saving queues an embedding if the words changed |

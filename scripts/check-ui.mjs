@@ -1,8 +1,11 @@
 // Drives the main flows in installed Chrome against a running app.
 // Usage: npm run check:ui -- [baseUrl] [screenshotDir]
 // Everyone is signed in as a temporary person, removed at the end.
+// ONLY="phone" runs just the checks whose name contains it.
 // With OFFLINE=1 the app may run without a database, so refused API calls are not a problem.
 import { chromium } from "playwright-core";
+import { createStarter } from "../src/lib/starter.ts";
+import { createSeed, sampleStudy } from "../tests/sample-notes.ts";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.argv[3];
@@ -13,9 +16,24 @@ const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
-async function visit(path, options = {}) {
+/** The checks need more than the starter notes, so this puts the test notes in the browser before the app first reads it. */
+function fill({ owner, data }) {
+  const opening = indexedDB.open("personal-space", 1);
+  opening.onupgradeneeded = () => {
+    const state = opening.result.createObjectStore("state"); // Only a new browser gets here, so a reload keeps its changes.
+    state.put({ version: 1, state: data }, "data");
+    state.put({ userId: owner, notes: {}, folders: {}, threads: {} }, "synced");
+    state.put({ name: "Test Person", email: null, image: null, guest: false }, "person");
+  };
+  opening.onsuccess = () => opening.result.close();
+}
+
+async function visit(path, { starter = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, ...options });
-  await context.addCookies(people ? (await people.guest(base)).cookies : pretend);
+  const cookies = people ? (await people.guest(base, { starter })).cookies : pretend;
+  await context.addCookies(cookies);
+  const owner = cookies.find(({ name }) => name === "echo_user").value;
+  if (!starter) await context.addInitScript(fill, { owner, data: { ...createSeed(), study: sampleStudy() } });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   page.problems = [];
@@ -28,6 +46,45 @@ async function visit(path, options = {}) {
 const shoot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png` });
 
 const checks = {
+  async "a new account has the starter notes"() {
+    if (!people) return visit("/"); // They come from the database.
+    const page = await visit("/", { starter: true });
+    const asked = [];
+    page.on("request", (request) => request.url().endsWith("/api/relations") && asked.push(request.url()));
+    await page.getByRole("heading", { name: "Connections you haven’t made yet" }).waitFor();
+    for (const name of ["Daily Routine", "Project Echo"]) await page.locator("aside").getByRole("link", { name }).waitFor();
+    await page.waitForTimeout(400);
+    await shoot(page, "starter-home");
+    for (const { id, title } of createStarter().notes) {
+      await page.goto(`${base}/note/${id}`);
+      await page.locator(".note-editor [contenteditable=true]").first().waitFor();
+      assert((await page.getByRole("textbox", { name: "Title" }).inputValue()) === title, `${id} has the wrong title`);
+      await shoot(page, id);
+    }
+    await page.goto(`${base}/relations`);
+    await page.getByRole("button", { name: /^Group: Small and steady lasts/ }).waitFor();
+    await page.waitForTimeout(700);
+    await shoot(page, "starter-relations");
+    assert(asked.length === 0, "the starter connections should not need Gemini");
+    await page.goto(base);
+    await page.getByRole("button", { name: "Remove sample notes" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByText("No notes yet. Capture a thought above to begin.").waitFor();
+    const held = async () => (await (await page.request.get(`${base}/api/notes`)).json()).notes.length;
+    for (let tries = 0; tries < 30 && (await held()); tries++) await page.waitForTimeout(500);
+    assert((await held()) === 0, "removed notes are still in the account");
+    await page.evaluate(() => new Promise((resolve) => { // As a new browser would start.
+      const opening = indexedDB.open("personal-space");
+      opening.onsuccess = () => {
+        const change = opening.result.transaction("state", "readwrite");
+        change.objectStore("state").clear();
+        change.oncomplete = () => { opening.result.close(); resolve(); };
+      };
+    }));
+    await page.reload();
+    await page.getByText("No notes yet. Capture a thought above to begin.").waitFor(); // Removed means removed.
+    return page;
+  },
   async "write, reload, keep"() {
     const page = await visit("/");
     await page.getByRole("button", { name: "New note" }).first().click();
@@ -270,7 +327,7 @@ const checks = {
 };
 
 // Three at a time: quick, without starving the machine or making timings unreliable.
-const queue = Object.entries(checks);
+const queue = Object.entries(checks).filter(([name]) => name.includes(process.env.ONLY ?? ""));
 let failed = 0;
 await Promise.all(
   Array.from({ length: 3 }, async () => {

@@ -18,11 +18,13 @@ export async function personFor({ subject, ...profile }: Profile, current: Objec
     const joined = { ...profile, kind: "member" as const, accounts: [{ provider: "google" as const, subject, linkedAt: now }], lastSeenAt: now };
     try {
       if (current) {
+        // A guest from before the starter notes gets them now, as anyone new does.
+        await users.updateOne({ _id: current, kind: "guest", starter: { $exists: false } }, { $set: { starter: "due" } });
         const { matchedCount } = await users.updateOne({ _id: current, kind: "guest" }, { $set: joined });
         if (matchedCount) return current;
       }
       const _id = new ObjectId();
-      await users.insertOne({ _id, ...joined, createdAt: now });
+      await users.insertOne({ _id, ...joined, starter: "due", createdAt: now });
       return _id;
     } catch (error) {
       // Signed in twice at the same moment. The other one made the person, so look again.

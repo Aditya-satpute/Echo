@@ -7,13 +7,14 @@ import { database } from "../src/server/db";
 
 const guests: ObjectId[] = [];
 
-export async function guest(base: string) {
+/** Starts without notes, so a check knows exactly what is there. `starter` gives what a new account really gets. */
+export async function guest(base: string, { starter = false } = {}) {
   const { db, users, sessions } = await database();
   const userId = new ObjectId();
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   guests.push(userId);
-  await users.insertOne({ _id: userId, kind: "member", name: "Test Person", email: null, image: null, accounts: [], createdAt: now, lastSeenAt: now });
+  await users.insertOne({ _id: userId, kind: "member", name: "Test Person", email: null, image: null, accounts: [], ...(starter && { starter: "due" as const }), createdAt: now, lastSeenAt: now });
   await sessions.insertOne({ _id: createHash("sha256").update(token).digest("hex"), userId, createdAt: now, expiresAt: new Date(now.getTime() + 3_600_000) });
   const cookie = `${SESSION_COOKIE}=${token}`;
   const opened = await fetch(`${base}/api/session`, { method: "POST", headers: { cookie }, body: "{}" });

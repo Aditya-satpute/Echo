@@ -2,7 +2,6 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { blocksToLinks, blocksToText } from "./blocks";
 import { ownerHere } from "./owner";
-import { createSeed, sampleStudy } from "./seed";
 import { createIdbStorage } from "./storage";
 import type { Folder, Message, Note, Study, Thread } from "./types";
 import { useUi } from "./ui-store";
@@ -13,6 +12,9 @@ interface Data {
   threads: Record<string, Thread>;
   study: Study;
 }
+
+/** An empty browser. Starter notes come from the account, never from here. */
+export const nothing = (): Data => ({ notes: {}, folders: {}, threads: {}, study: { groups: [], read: {} } });
 
 interface Store extends Data {
   /** arriving: the browser is read, but the person's notes still have to come from their account. */
@@ -29,6 +31,7 @@ interface Store extends Data {
   /** Returns the id. Pass `id` and `at` for a message the server has already stored. */
   addMessage: (threadId: string, message: Omit<Message, "id" | "at"> & Partial<Pick<Message, "id" | "at">>) => string;
   deleteThread: (id: string) => void;
+  /** Removes the starter notes the person hasn't edited. */
   clearSamples: () => void;
 }
 
@@ -43,10 +46,7 @@ function without<T>(record: Record<string, T>, id: string) {
 export const useStore = create<Store>()(
   persist(
     (set, get) => ({
-      notes: {},
-      folders: {},
-      threads: {},
-      study: { groups: [], read: {} },
+      ...nothing(),
       status: "loading",
 
       createNote: (init = {}) => {
@@ -218,7 +218,7 @@ export const useStore = create<Store>()(
         if (useUi.getState().saveFailed !== failed) useUi.getState().set({ saveFailed: failed });
       }),
       partialize: ({ notes, folders, threads, study }) => ({ notes, folders, threads, study }),
-      merge: (saved, current) => ({ ...current, study: sampleStudy(), ...((saved as Data | undefined) ?? createSeed()) }),
+      merge: (saved, current) => ({ ...current, ...(saved as Data | undefined) }),
       onRehydrateStorage: () => (_state, error) => {
         // Only on the first load: setting state again here would echo saves between tabs forever.
         if (error) {

@@ -2,6 +2,21 @@
 
 Newest first. Each says what was chosen, why, and what it costs. If one is replaced, mark it "Replaced by" and keep it.
 
+## 2026-12-28: Every new account gets its own copy of nine starter notes
+
+An empty app didn't show what it is for. The server gives the copy once and marks the account, so deleted notes stay deleted in every
+browser. The browser making them, as the first samples were, can't know that. Showing shared notes to everyone was the other
+alternative, but then nobody could edit them and Echo would need an exception to "only your own notes". Vectors are shared between
+unedited copies, and connections are written by hand, so a new account costs no Gemini. **Cost:** the notes are stored once per account.
+
+## 2026-12-28: A new account starts empty
+
+**Replaced by** "Every new account gets its own copy of nine starter notes".
+
+Every browser used to start with the same 14 sample notes, which then synced into each account. It looked as if people saw each
+other's notes, and embedding them used Gemini's quota. Showing samples without saving them was the alternative. The samples now live
+in `tests`. Accounts that already hold them keep them until their owner removes them. **Cost:** a first visit has nothing to show how notes connect.
+
 ## 2026-12-27: Sign-in waits behind a switch
 
 The app should open without it for now. `SIGN_IN_REQUIRED=true` turns it on, and guests fill in until then, so no code had to go and

@@ -11,6 +11,8 @@ export interface UserDoc {
   email: string | null;
   image: string | null;
   accounts: { provider: "google"; subject: string; linkedAt: Date }[];
+  /** The starter notes: due once, then never again, even if they are all deleted. Accounts from before them have neither. */
+  starter?: "due" | "given";
   createdAt: Date;
   lastSeenAt: Date;
 }
@@ -134,9 +136,11 @@ async function ensureIndexes({ users, sessions, notes, folders, passages, thread
     ),
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     sessions.createIndex({ userId: 1 }),
-    // Note ids come from the browser and sample notes share theirs, so an id is only unique within a user.
+    // Note ids come from the browser, so an id is only unique within a user.
     notes.createIndex({ userId: 1, id: 1 }, { unique: true }),
     notes.createIndex({ "embedding.status": 1, trashed: 1, "embedding.retryAt": 1 }),
+    // Everyone's starter notes say the same, so a new copy looks here for its vectors.
+    notes.createIndex({ "embedding.sourceHash": 1 }, { partialFilterExpression: { sample: true } }),
     notes.createIndex({ userId: 1, links: 1 }),
     notes.createIndex({ userId: 1, trashed: 1, updatedAt: -1 }),
     folders.createIndex({ userId: 1, id: 1 }, { unique: true }),

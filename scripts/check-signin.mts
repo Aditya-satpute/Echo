@@ -8,11 +8,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { chromium, type BrowserContext } from "playwright-core";
 import { database } from "../src/server/db";
+import { createStarter } from "../src/lib/starter";
+import { createSeed } from "../tests/sample-notes";
 import { reporter } from "./guest.mts";
 
 const base = process.argv[2] ?? "http://localhost:3100";
 const shots = process.argv[3];
-const { db, users, sessions, notes } = await database();
+const { db, users, sessions, notes, folders } = await database();
 if (!/check|test|scratch/.test(db.databaseName)) throw new Error("Set MONGODB_DB to a scratch database, such as echo_check.");
 await db.dropDatabase();
 
@@ -51,6 +53,18 @@ async function write(page: Page, title: string) {
   await page.getByRole("button", { name: "New note" }).first().click();
   await page.waitForURL(/\/note\//);
   await page.getByRole("textbox", { name: "Title" }).fill(title);
+}
+const starter = createStarter();
+const own = async (name: string) => (await titles(name)).filter((title) => !starter.notes.some((note) => note.title === title));
+/** A new person has the starter notes and nothing else, even after sync has had time to send. */
+async function startsFresh(page: Page, name: string) {
+  await page.goto(base);
+  await listed(page, "Project Echo").waitFor();
+  await page.waitForTimeout(3000);
+  const userId = await idOf(name);
+  const ids = [...(await notes.find({ userId }).toArray()), ...(await folders.find({ userId }).toArray())].map(({ id }) => id).sort();
+  const expected = [...starter.notes, ...starter.folders].map(({ id }) => id).sort();
+  report(ids.join() === expected.join(), `${name}, who is new, starts with the starter notes only`, ids.join());
 }
 const listed = (page: Page, title: string) => page.locator("aside").getByRole("link", { name: title });
 async function signOut(page: Page) {
@@ -95,6 +109,7 @@ const checks: Record<string, () => Promise<void>> = {
     const page = await comeBack(context, person("Ann"), { to: "/relations" });
     await page.getByRole("button", { name: "Account: ann@example.com" }).waitFor();
     report(page.url() === `${base}/relations`, "signing in returns to the page asked for", page.url());
+    await startsFresh(page, "Ann");
     await write(page, "Ann’s private note");
     report(await until(async () => (await titles("Ann")).includes("Ann’s private note")), "a note reaches the account");
     const cookies = await context.cookies();
@@ -124,9 +139,14 @@ const checks: Record<string, () => Promise<void>> = {
     await comeBack(context, person("Bob"));
     await page.getByRole("button", { name: "Account: bob@example.com" }).waitFor();
     report((await listed(page, "Ann’s private note").count()) === 0, "the next person doesn't see them");
+    await startsFresh(page, "Bob");
     await write(page, "Bob’s own note");
     await until(async () => (await titles("Bob")).includes("Bob’s own note"));
     report(!(await titles("Bob")).includes("Ann’s private note"), "and they don't reach the next person's account");
+    const theirs = await notes.updateOne({ userId: await idOf("Ann"), id: "starter-nutrition" }, { $set: { title: "Ann’s own meals" } });
+    report(theirs.modifiedCount === 1 && (await titles("Bob")).includes("Nutrition"), "each person has a copy of their own");
+    const seen = await (await context.request.get(`${base}/api/notes`)).json();
+    report(seen.notes.length === starter.notes.length + 1 && !seen.notes.some(({ title }: { title: string }) => title.startsWith("Ann")), "the server gives Bob only Bob's notes", String(seen.notes.length));
     const mixed = await context.request.put(`${base}/api/notes/x1`, { data: { title: "x", content: [] }, headers: { "x-echo-user": (await idOf("Ann"))!.toHexString() } });
     report(mixed.status() === 401, "a tab still sending someone else's notes is refused", String(mixed.status()));
 
@@ -169,6 +189,9 @@ const checks: Record<string, () => Promise<void>> = {
       const token = randomBytes(32).toString("base64url");
       const now = new Date();
       await users.insertOne({ _id, kind: "guest", name: null, email: null, image: null, accounts: [], createdAt: now, lastSeenAt: now });
+      for (const { id, createdAt, updatedAt, ...sample } of Object.values(createSeed().notes).slice(0, 3)) {
+        await notes.insertOne({ ...sample, _id: new ObjectId(), userId: _id, id, trashedAt: null, trashed: false, syncedAt: now, createdAt: new Date(createdAt), updatedAt: new Date(updatedAt), embedding: { status: "empty", sourceHash: "", attempts: 0, retryAt: now } });
+      }
       await sessions.insertOne({ _id: createHash("sha256").update(token).digest("hex"), userId: _id, createdAt: now, expiresAt: new Date(Date.now() + 1e9) });
       const context = await open();
       await context.addCookies([{ name: "echo_session", value: token, url: base }]);
@@ -176,28 +199,31 @@ const checks: Record<string, () => Promise<void>> = {
       await page.goto(base);
       report(page.url().includes("notice=guest"), "a guest is asked to sign in, and told the notes stay", page.url());
       // The notes and record such a browser holds.
-      await page.evaluate(({ owner }) => new Promise<void>((resolve) => {
+      await page.evaluate(({ owner, samples }) => new Promise<void>((resolve) => {
         const opening = indexedDB.open("personal-space", 1);
         opening.onupgradeneeded = () => opening.result.createObjectStore("state");
         opening.onsuccess = () => {
           const at = Date.now();
           const note = { id: `old-${owner}`, title: "Written as a guest", icon: "", folderId: null, category: null, tags: [], favorite: false, content: [], text: "", links: [], createdAt: at, updatedAt: at, trashedAt: null };
           const change = opening.result.transaction("state", "readwrite");
-          change.objectStore("state").put({ version: 1, state: { notes: { [note.id]: note }, folders: {}, threads: {}, study: { groups: [], read: {} } } }, "data");
+          change.objectStore("state").put({ version: 1, state: { notes: { ...samples.notes, [note.id]: note }, folders: samples.folders, threads: {}, study: { groups: [], read: {} } } }, "data");
+          change.objectStore("state").put({ name: null, email: null, image: null, guest: true }, "person");
           change.objectStore("state").put({ userId: owner, notes: {}, folders: {}, threads: {} }, "synced");
           change.oncomplete = () => { opening.result.close(); resolve(); };
         };
-      }), { owner: _id.toHexString() });
+      }), { owner: _id.toHexString(), samples: createSeed() });
       return { _id, context };
     };
     const one = await guest();
     const page = await comeBack(one.context, person("Gus"));
     await listed(page, "Written as a guest").waitFor();
     report(Boolean((await idOf("Gus"))?.equals(one._id)), "a guest becomes the person, keeping their id and notes");
+    report(await until(async () => (await titles("Gus")).length === starter.notes.length + 1), "and the starter notes replace the samples of an older version", String(await titles("Gus")));
     const two = await guest();
     const again = await comeBack(two.context, person("Gus"));
     await listed(again, "Written as a guest").first().waitFor();
     report(await until(async () => (await titles("Gus")).filter((title) => title === "Written as a guest").length === 2), "a second guest's notes join the existing account");
+    report((await own("Gus")).length === 2 && (await titles("Gus")).length === starter.notes.length + 2, "without that browser's sample notes", String(await titles("Gus")));
   },
 
   async "phone and dark"() {

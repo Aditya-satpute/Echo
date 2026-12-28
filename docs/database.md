@@ -11,6 +11,7 @@ MongoDB Atlas, database `echo`. The types are in `src/server/db.ts`, which is th
 | `kind` | `guest`, or `member` once signed in with Google. Guests are only made while [sign-in is off](architecture.md#sessions) |
 | `name`, `email`, `image` | From Google, refreshed at each sign-in. Empty for guests |
 | `accounts` | `{ provider, subject, linkedAt }`. `subject` is Google's id for the person |
+| `starter` | `due`, then `given` once the account has its starter notes. Never given again, even if they are deleted. Members from before 2026-12-28 have neither |
 | `createdAt`, `lastSeenAt` | |
 
 **sessions**, one per browser: `_id` (SHA-256 of the cookie), `userId`, `createdAt`, `expiresAt` (one year).
@@ -19,10 +20,11 @@ MongoDB Atlas, database `echo`. The types are in `src/server/db.ts`, which is th
 
 | Field | Meaning |
 | --- | --- |
-| `userId`, `id` | Owner, and the id made in the browser. Unique together, not alone: sample notes share ids between people |
-| `title`, `icon`, `folderId`, `category`, `tags`, `favorite`, `sample` | As in the app |
+| `userId`, `id` | Owner, and the id made in the browser. Unique together, not alone: starter notes share ids between people |
+| `title`, `icon`, `folderId`, `category`, `tags`, `favorite` | As in the app |
 | `content` | BlockNote blocks, including files |
 | `text`, `links` | Worked out from `content` on the server. Search reads `text` |
+| `sample` | A starter note the person hasn't edited |
 | `trashedAt`, `trashed` | When, and the same as a boolean because search indexes filter on it |
 | `createdAt`, `updatedAt`, `syncedAt` | `updatedAt` moves only when the title or content is edited |
 | `embedding` | See below |
@@ -69,6 +71,7 @@ Ordinary indexes are made on the first connection:
 | sessions | `expiresAt` (TTL), `userId` | Expiry |
 | notes | `userId`, `id`, unique | Reads and saves |
 | notes | `embedding.status`, `trashed`, `embedding.retryAt` | The embedding queue |
+| notes | `embedding.sourceHash`, where `sample` | Reusing vectors of starter notes |
 | notes | `userId`, `links` | Notes that link to a note |
 | notes | `userId`, `trashed`, `updatedAt` | "What did I write this week?" |
 | folders, threads | `userId`, `id`, unique | Reads and saves |
@@ -96,7 +99,7 @@ wins, and for the same discussion the one with more messages. After that, change
 
 The record also says whose notes the browser holds. If someone else signs in there, the notes are swapped for theirs and never
 mixed: edits the first person's account doesn't have yet are set aside in the browser until they return. Notes nobody owns, or that
-belonged to a guest, join whoever signs in. Sync names the person it sends for (`x-echo-user`), so a stale tab is refused.
+belonged to a guest, join whoever signs in, except unedited starter notes. Sync names the person it sends for (`x-echo-user`), so a stale tab is refused.
 
 ## Changing it
 

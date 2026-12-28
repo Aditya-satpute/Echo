@@ -1,8 +1,8 @@
 import { hashText } from "./hash";
 import { ownerHere, PERSON, SYNCED, type Person } from "./owner";
-import { createSeed, sampleStudy } from "./seed";
+import { withStarter } from "./starter";
 import { deleteRecord, leaving, readRecord, writeRecord } from "./storage";
-import { useStore } from "./store";
+import { nothing, useStore } from "./store";
 import type { Folder, Note, Thread } from "./types";
 import { useUi } from "./ui-store";
 
@@ -86,7 +86,7 @@ type Aside = Pick<Stores, Kind>;
 async function handOver(before: Synced) {
   const { notes, folders, threads } = useStore.getState();
   if (unsent(before)) await writeRecord(asideFor(before.userId), { notes, folders, threads } satisfies Aside);
-  useStore.setState({ ...createSeed(), study: sampleStudy() });
+  useStore.setState(nothing());
 }
 
 /**
@@ -97,6 +97,7 @@ async function adopt(userId: string, other?: Synced): Promise<Synced> {
   const remote: { notes: Note[]; folders: Folder[]; threads: Thread[] } = await call("notes", "GET");
   const synced: Synced = { userId, notes: {}, folders: {}, threads: {} };
   if (other) await handOver(other); // Only now, so a failed download changes nothing.
+  useStore.getState().clearSamples(); // Starter notes are nobody's own, so they join no other account. This one's come with the download.
   const aside = await readRecord<Aside>(asideFor(userId));
   if (aside) {
     useStore.setState((local) => Object.fromEntries(KINDS.map((kind) => [kind, { ...local[kind], ...aside[kind] }])));
@@ -109,13 +110,13 @@ async function adopt(userId: string, other?: Synced): Promise<Synced> {
     threads: merge(local.threads, remote.threads, (mine, theirs) => (mine.messages.length > theirs.messages.length ? mine : theirs)),
   }));
   const merged = useStore.getState();
+  useStore.setState({ study: withStarter(merged.study, merged.notes) });
   for (const kind of KINDS) for (const { id } of remote[kind]) if (merged[kind][id]) synced[kind][id] = "seen";
   return synced;
 }
 
 function merge<T extends Item>(local: Record<string, T>, remote: T[], newer: (mine: T, theirs: T) => T) {
-  // Untouched samples are only here because this browser is new. The account's own notes replace them.
-  const merged = Object.fromEntries(Object.entries(local).filter(([, item]) => !("sample" in item && item.sample)));
+  const merged = { ...local };
   for (const item of remote) merged[item.id] = merged[item.id] ? newer(merged[item.id], item) : item;
   return merged;
 }
@@ -192,16 +193,20 @@ function nextChange(signal: AbortSignal, limit?: number) {
 async function run(signal: AbortSignal) {
   let retry = FIRST_RETRY;
   let synced: Synced | null = null;
+  let starter = false;
   const refused = new Set<string>();
   while (!signal.aborted) {
     const before = useStore.getState();
     try {
       const saved: Synced | undefined = synced ?? (await readRecord<Synced>(RECORD));
-      const { userId, keep, ...person }: Person & { userId: string; keep: boolean } = await call("session", "POST", { known: saved?.userId });
+      const { userId, keep, starter: given, ...person }: Person & { userId: string; keep: boolean; starter: boolean } = await call("session", "POST", { known: saved?.userId });
       sender = userId;
-      if (!synced || synced.userId !== userId) {
+      starter ||= given; // Said only once, so remember it if the download fails.
+      if (!synced || synced.userId !== userId || starter) {
+        const same: boolean = saved?.userId === userId;
         // A record from before discussions were synced has no place for them.
-        synced = saved?.userId === userId ? { ...saved, threads: saved.threads ?? {} } : await adopt(userId, keep ? undefined : saved);
+        synced = saved && same && !starter ? { ...saved, threads: saved.threads ?? {} } : await adopt(userId, keep || same ? undefined : saved);
+        starter = false;
         await writeRecord(RECORD, synced);
         await writeRecord(PERSON, person);
         useUi.getState().set({ person });

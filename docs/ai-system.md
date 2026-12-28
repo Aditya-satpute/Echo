@@ -62,8 +62,8 @@ Memory is only included when the plan says the question depends on it.
 3. The browser keeps the result as `study`. What is known stays while its quotes are still in the notes, so an edit can remove a
    connection at once. Only new and changed notes are asked about, and the answer is added (`addGroups`). "Look again" starts over.
 
-Lines starting "Related:" and notes with a "Made from:" line are left out, since the app wrote them. The sample notes come with a
-study written by hand (`seed.ts`). Rate limits are in `src/server/limit.ts`.
+Lines starting "Related:" and notes with a "Made from:" line are left out, since the app wrote them. The starter notes
+come with a study written by hand (`src/lib/starter.ts`), so a first look at Relations costs nothing. Rate limits are in `src/server/limit.ts`.
 
 ## Combining notes
 
@@ -77,7 +77,8 @@ tries once more. The browser adds "Made from:" with links. The originals are nev
 
 1. A note is saved. If its title, tags or text changed, it is marked `pending`. The old vector stays in use meanwhile.
 2. After the response is sent, pending notes are embedded, up to 50 per call.
-3. A failure leaves them queued: 30 seconds, then doubling up to an hour. The next save or search picks them up.
+3. Unedited starter notes take their vectors from another account's copy, so Gemini embeds those words once, not for every new account.
+4. A failure leaves them queued: 30 seconds, then doubling up to an hour. The next save or search picks them up.
 
 Model `gemini-embedding-001`, 768 dimensions. Notes use the task type `RETRIEVAL_DOCUMENT` and questions
 `RETRIEVAL_QUERY`. A note is one vector made from its first 8,000
@@ -97,7 +98,7 @@ Both searches run at once, 20 results each. If one fails the other answers. If t
 matches from the browser (`searchNotes` in `src/lib/knowledge.ts`), which it shows first in any case.
 
 **Cut-off.** Scores from this model sit close together, so `relevant()` keeps a note at 0.815 or above, or at 0.80 if it is
-0.02 above the middle of the results. This was tuned on the 15 sample notes and a few phrases. Measure again with real
+0.02 above the middle of the results. This was tuned on 15 test notes and a few phrases. Measure again with real
 notes, and after any change of model or dimensions.
 
 ## Changing the model

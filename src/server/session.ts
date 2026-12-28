@@ -37,7 +37,7 @@ async function guest() {
   const known = await currentUserId();
   const same = known && (await users.findOneAndUpdate({ _id: known }, { $set: { lastSeenAt: now } }));
   if (same) return same;
-  const made = { _id: new ObjectId(), kind: "guest" as const, name: null, email: null, image: null, accounts: [], createdAt: now, lastSeenAt: now };
+  const made = { _id: new ObjectId(), kind: "guest" as const, name: null, email: null, image: null, accounts: [], starter: "due" as const, createdAt: now, lastSeenAt: now };
   await users.insertOne(made);
   await openSession(made._id, true);
   return made;
@@ -45,7 +45,7 @@ async function guest() {
 
 /**
  * What the browser needs to know about who signed in. `known` is whose notes it holds. `keep` is false when that is
- * another person, whose notes must not end up in this account.
+ * another person, whose notes must not end up in this account. `starter` is true while the starter notes are due.
  */
 export async function describePerson(known: unknown) {
   const person = (await currentPerson()) ?? (env.signInRequired() ? null : await guest());
@@ -53,7 +53,8 @@ export async function describePerson(known: unknown) {
   const { users } = await database();
   const other = typeof known === "string" && ObjectId.isValid(known) ? new ObjectId(known) : null;
   const keep = !other || other.equals(person._id) || !(await users.countDocuments({ _id: other, kind: "member" }, { limit: 1 }));
-  return { userId: person._id.toHexString(), name: person.name, email: person.email, image: person.image, guest: person.kind === "guest", keep };
+  const starter = person.starter === "due" || (person.kind === "guest" && !person.starter);
+  return { userId: person._id.toHexString(), name: person.name, email: person.email, image: person.image, guest: person.kind === "guest", keep, starter };
 }
 
 /** Replaces this browser's session, if it has one. */

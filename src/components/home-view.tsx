@@ -118,7 +118,7 @@ export function HomeView() {
 
         {samples > 0 && (
           <p className="mt-10 text-soft">
-            You’re looking at sample notes, here to show how things connect.{" "}
+            A few sample notes are here to show what you can do.{" "}
             <button
               className="inline-link"
               onClick={() =>

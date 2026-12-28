@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isQuoted } from "../src/lib/quoted";
 import { addGroups, clustersOf, membersOf, relatedTo, versionOf, webOf } from "../src/lib/relations";
-import { createSeed, sampleStudy } from "../src/lib/seed";
 import type { Note, Study } from "../src/lib/types";
 import { checkDraft, copied } from "../src/server/insight/draft";
 import { checkGroups } from "../src/server/insight/groups";
+import { createSeed, sampleStudy } from "./sample-notes";
 
 const NOTES = [
   { id: "a", title: "Job", text: "I feel invisible in meetings. The pay is 4200 a month." },
