@@ -22,12 +22,13 @@ This one brings them back: it connects notes, asks about them and lets people qu
 | **Search** (Ctrl+K) | Open a pop-up with recent notes, search by word and by meaning, tick notes and have Echo write one new note from them, pass the question to Echo |
 | **Discussion** | Start from Echo's topic or ask a question. Chat with Echo normally, or ask about folders, tags and counts. It answers from the notes and past discussions, with numbered links to the quotes behind each point, understands follow-ups, and says so when the notes don't hold an answer. Save the discussion as a note |
 | **Relations** | See notes in groups, each with a title and what its notes share. Every connection has a reason and a quote from both notes, and notes with nothing in common stay apart. Combine a group into a new note. Filter by "Linked by you" and "Found for you". Turn a found connection into a link |
-| **Account** | Sign in with Google to open the app, and find the same notes, folders and discussions in any browser. Sign out from the bottom of the sidebar, which also removes the notes from that browser |
+| **Account** | Nothing to sign up for: each browser gets a private guest account, copied to the cloud. Google sign-in is built but [switched off](architecture.md#sessions). When on, it is needed to open the app, gives the same notes in any browser, and adds signing out to the sidebar |
 
 A first visit starts with sample notes, which can be removed together. There are light and dark themes and a phone layout.
 
 ## Not built yet
 
+- Reaching the same notes from a second browser, until sign-in is switched on.
 - Deleting an account, or signing out everywhere at once.
 - Telling Echo that a connection is wrong.
 - Live sync between devices. A browser downloads the account when it first signs in, and after that only sends changes.
@@ -45,7 +46,8 @@ A first visit starts with sample notes, which can be removed together. There are
 - Gemini's free tier embeds 100 texts a minute. A large first sync takes several minutes to be searchable by meaning.
 - Signing in needs the database and Google. Someone already signed in can keep writing without either.
 - A guest whose notes joined an existing account leaves an unused copy in the database.
-- Replies are limited per person, but anyone with a Google account can sign in, so a public site could still have its Gemini quota used up.
+- Clearing cookies starts a new guest. Notes still in that browser upload again, but the old copy can't be reached.
+- Replies are limited per person, but anyone can become a guest, or sign in once that is on, so a public site could still have its Gemini quota used up.
 - A note is in one group only, even if it would fit two. Links across groups can still be made by hand.
 - Echo compares the latest 150 notes, and the first 1,500 characters of each.
 - Connections are found per browser, so two browsers may show different ones.

@@ -65,6 +65,9 @@ they work the same way.
 
 ## Sessions
 
+**Sign-in is switched off for now.** Without `SIGN_IN_REQUIRED=true`, `proxy.ts` skips the sign-in screen and `POST /api/session` makes
+a guest for each new browser. With it, everything below applies, and guests keep their notes when they sign in.
+
 People sign in with Google (`src/server/signin.ts`, `google.ts`, `accounts.ts`): authorization code flow with PKCE, a state and
 a nonce, all kept in a short-lived cookie. The callback finds or makes the person and calls `openSession(userId)`.
 
@@ -72,7 +75,7 @@ a nonce, all kept in a short-lived cookie. The callback finds or makes the perso
 - `echo_user` holds the person's id and is readable by pages, so they know whose notes should be here. It proves nothing.
 - `proxy.ts` only looks at whether both cookies are there, so the app still opens during a database outage. The API checks the
   session itself.
-- A session without `echo_user` is a guest from before sign-in. Signing in turns that guest into the person.
+- A session without `echo_user` is a guest. Signing in turns that guest into the person.
 
 Signing out waits for unsent changes, then removes the notes from the browser and closes the app in other tabs. What happens
 when someone else signs in is in [database.md](database.md#sync).
@@ -87,5 +90,5 @@ when someone else signs in is in [database.md](database.md#sync).
 `.env` is read only on the server, in `src/server/env.ts`: `MONGODB_URI`, `MONGODB_DB`, `GEMINI_API_KEY`,
 `GEMINI_EMBEDDING_MODEL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`.
 
-Optional: `AUTH_URL` (the app's address, if a proxy hides it), `GEMINI_CHAT_MODEL` (`gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODEL` (`gemini-3.1-flash-lite`),
+Optional: `SIGN_IN_REQUIRED` (`true` turns sign-in on), `AUTH_URL` (the app's address, if a proxy hides it), `GEMINI_CHAT_MODEL` (`gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODEL` (`gemini-3.1-flash-lite`),
 `ECHO_CONTEXT_TOKENS` (12000), `ECHO_DAILY_REPLIES` (300).

@@ -1,7 +1,7 @@
 import { hashText } from "./hash";
 import { ownerHere, PERSON, SYNCED, type Person } from "./owner";
 import { createSeed, sampleStudy } from "./seed";
-import { deleteRecord, readRecord, writeRecord } from "./storage";
+import { deleteRecord, leaving, readRecord, writeRecord } from "./storage";
 import { useStore } from "./store";
 import type { Folder, Note, Thread } from "./types";
 import { useUi } from "./ui-store";
@@ -215,6 +215,7 @@ async function run(signal: AbortSignal) {
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof SignedOut) {
+        if (leaving.now) return;
         const to = location.pathname + location.search;
         location.replace(`/signin?${new URLSearchParams({ notice: "ended", ...(to !== "/" && { to }) })}`);
         return;

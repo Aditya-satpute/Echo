@@ -2,7 +2,14 @@
 
 Newest first. Each says what was chosen, why, and what it costs. If one is replaced, mark it "Replaced by" and keep it.
 
+## 2026-12-27: Sign-in waits behind a switch
+
+The app should open without it for now. `SIGN_IN_REQUIRED=true` turns it on, and guests fill in until then, so no code had to go and
+no notes are lost at the switch. **Cost:** two ways in to keep working, and anonymous use of Gemini until it is on.
+
 ## 2026-12-27: Sign-in is required, and replaces guests
+
+**On hold**, see "Sign-in waits behind a switch".
 
 An account means the notes are found again in any browser, and the app is not open to anonymous use of Gemini. Keeping guests with
 optional sign-in was the alternative. Existing guests become the person who signs in, so nothing moves. **Cost:** nobody can try the

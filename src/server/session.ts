@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, USER_COOKIE } from "@/lib/cookies";
 import { database } from "./db";
+import { env } from "./env";
 import { HttpError } from "./http";
 
 /** Who is asking. A session starts when someone signs in with Google, and the database holds only a hash of its cookie. */
@@ -21,7 +22,7 @@ export async function currentUserId(): Promise<ObjectId | null> {
   return session?.userId ?? null;
 }
 
-/** The person signed in. Null for a guest from before there was sign-in. */
+/** The person signed in. Null for a guest. */
 export async function currentPerson() {
   const _id = await currentUserId();
   if (!_id) return null;
@@ -29,21 +30,34 @@ export async function currentPerson() {
   return users.findOneAndUpdate({ _id, kind: "member" }, { $set: { lastSeenAt: new Date() } });
 }
 
+/** This browser's guest, or a new one. Only while sign-in isn't required. Signing in later turns the guest into the person. */
+async function guest() {
+  const { users } = await database();
+  const now = new Date();
+  const known = await currentUserId();
+  const same = known && (await users.findOneAndUpdate({ _id: known }, { $set: { lastSeenAt: now } }));
+  if (same) return same;
+  const made = { _id: new ObjectId(), kind: "guest" as const, name: null, email: null, image: null, accounts: [], createdAt: now, lastSeenAt: now };
+  await users.insertOne(made);
+  await openSession(made._id, true);
+  return made;
+}
+
 /**
  * What the browser needs to know about who signed in. `known` is whose notes it holds. `keep` is false when that is
  * another person, whose notes must not end up in this account.
  */
 export async function describePerson(known: unknown) {
-  const person = await currentPerson();
+  const person = (await currentPerson()) ?? (env.signInRequired() ? null : await guest());
   if (!person) throw new HttpError(401, "Not signed in.");
   const { users } = await database();
   const other = typeof known === "string" && ObjectId.isValid(known) ? new ObjectId(known) : null;
   const keep = !other || other.equals(person._id) || !(await users.countDocuments({ _id: other, kind: "member" }, { limit: 1 }));
-  return { userId: person._id.toHexString(), name: person.name, email: person.email, image: person.image, keep };
+  return { userId: person._id.toHexString(), name: person.name, email: person.email, image: person.image, guest: person.kind === "guest", keep };
 }
 
 /** Replaces this browser's session, if it has one. */
-export async function openSession(userId: ObjectId) {
+export async function openSession(userId: ObjectId, isGuest = false) {
   const jar = await cookies();
   const old = jar.get(SESSION_COOKIE)?.value;
   const token = randomBytes(32).toString("base64url");
@@ -58,7 +72,9 @@ export async function openSession(userId: ObjectId) {
   if (old) await sessions.deleteOne({ _id: digest(old) });
   const options = { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: LIFETIME / 1000 } as const;
   jar.set(SESSION_COOKIE, token, { ...options, httpOnly: true });
-  jar.set(USER_COOKIE, userId.toHexString(), options);
+  // A guest goes without, which is how proxy.ts tells that they still have to sign in.
+  if (isGuest) jar.delete(USER_COOKIE);
+  else jar.set(USER_COOKIE, userId.toHexString(), options);
 }
 
 /** Signs this browser out, even while the database can't be reached. */

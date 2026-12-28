@@ -1,7 +1,7 @@
 /**
  * Sign-in from start to end in installed Chrome, with a stand-in for Google (fake-google.mjs).
  * The app must run with that stand-in and a scratch database, and this must use the same database:
- *   MONGODB_DB=echo_check NODE_OPTIONS="--import ./scripts/fake-google.mjs" npx next start -p 3100
+ *   SIGN_IN_REQUIRED=true MONGODB_DB=echo_check NODE_OPTIONS="--import ./scripts/fake-google.mjs" npx next start -p 3100
  *   MONGODB_DB=echo_check npm run check:signin -- http://localhost:3100 [screenshotDir]
  */
 import { createHash, randomBytes } from "node:crypto";

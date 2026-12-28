@@ -5,7 +5,7 @@ import { env } from "./env";
 
 export interface UserDoc {
   _id: ObjectId;
-  /** Guests are from before sign-in, and no new ones are made. Signing in turns one into a member, notes and all. */
+  /** Guests are made while sign-in isn't required. Signing in turns one into a member, notes and all. */
   kind: "guest" | "member";
   name: string | null;
   email: string | null;

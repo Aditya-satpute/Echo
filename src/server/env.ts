@@ -12,6 +12,8 @@ function required(name: string) {
 export const env = {
   mongoUri: () => required("MONGODB_URI"),
   mongoDb: () => required("MONGODB_DB"),
+  /** Off for now: the app opens without the sign-in screen, and each browser gets a guest account. */
+  signInRequired: () => read("SIGN_IN_REQUIRED") === "true",
   googleId: () => required("AUTH_GOOGLE_ID"),
   googleSecret: () => required("AUTH_GOOGLE_SECRET"),
   /** Where the app is reached, if the request headers don't say it right, such as "https://example.com". */

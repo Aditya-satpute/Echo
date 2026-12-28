@@ -20,6 +20,8 @@ Add a `.env` file:
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | An OAuth client of type "Web application" from Google Cloud |
 
+Sign-in is off until you add `SIGN_IN_REQUIRED=true` and restart. Until then the two Google values are not needed.
+
 In Google Cloud, under the OAuth client's **Authorized redirect URIs**, add `http://localhost:3000/api/auth/callback/google`, and
 the same path on your own domain when you publish. While the consent screen is in testing, only its test users can sign in.
 

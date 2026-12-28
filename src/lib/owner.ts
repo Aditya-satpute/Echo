@@ -9,6 +9,8 @@ export interface Person {
   name: string | null;
   email: string | null;
   image: string | null;
+  /** Has no account to show or sign out of. */
+  guest?: boolean;
 }
 
 function signedIn() {

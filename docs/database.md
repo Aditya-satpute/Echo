@@ -8,8 +8,8 @@ MongoDB Atlas, database `echo`. The types are in `src/server/db.ts`, which is th
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `member`. Those from before sign-in are `guest` until they sign in. No new guests are made |
-| `name`, `email`, `image` | From Google, refreshed at each sign-in |
+| `kind` | `guest`, or `member` once signed in with Google. Guests are only made while [sign-in is off](architecture.md#sessions) |
+| `name`, `email`, `image` | From Google, refreshed at each sign-in. Empty for guests |
 | `accounts` | `{ provider, subject, linkedAt }`. `subject` is Google's id for the person |
 | `createdAt`, `lastSeenAt` | |
 

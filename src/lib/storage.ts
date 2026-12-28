@@ -35,6 +35,9 @@ export const writeRecord = async (name: string, value: unknown) => {
 };
 export const deleteRecord = (name: string) => run("readwrite", (store) => store.delete(name));
 
+/** While this tab signs out, sync must not leave the page first, or the notes would stay in the browser. */
+export const leaving = { now: false };
+
 /** Once true, nothing more is written, so a late save can't bring back what signing out removed. */
 let signedOut = false;
 

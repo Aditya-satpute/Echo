@@ -1,4 +1,4 @@
-import { forget } from "./storage";
+import { forget, leaving } from "./storage";
 import { countUnsent } from "./sync";
 import { useUi } from "./ui-store";
 
@@ -30,10 +30,12 @@ export async function askToSignOut() {
 }
 
 async function signOut() {
+  leaving.now = true;
   try {
     const response = await fetch("/api/session", { method: "DELETE" });
     if (!response.ok) throw new Error(String(response.status));
   } catch (error) {
+    leaving.now = false;
     console.warn("Signing out failed.", String(error));
     useUi.getState().notify("Couldn’t sign out. Check your connection and try again.");
     return;
