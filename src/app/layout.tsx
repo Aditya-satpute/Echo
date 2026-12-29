@@ -7,7 +7,7 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Personal Space",
+  title: "Echo",
   description: "Notes that help you discover what you never knew you knew.",
 };
 

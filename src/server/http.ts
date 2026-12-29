@@ -1,6 +1,8 @@
 import "server-only";
 import { headers } from "next/headers";
 import { MongoNetworkError, MongoServerSelectionError, type ObjectId } from "mongodb";
+import { NO_GEMINI_KEY } from "@/lib/ask-status";
+import { MissingGeminiKey } from "./env";
 import { currentUserId } from "./session";
 
 /** An error whose message is safe to show. */
@@ -18,6 +20,10 @@ export async function respond(action: () => Promise<unknown>) {
     return Response.json((await action()) ?? { ok: true });
   } catch (error) {
     if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });
+    if (error instanceof MissingGeminiKey) {
+      console.error(error.message);
+      return Response.json({ error: "Echo needs a Gemini API key." }, { status: NO_GEMINI_KEY });
+    }
     if (error instanceof MongoServerSelectionError || error instanceof MongoNetworkError) {
       return Response.json({ error: "The database can’t be reached." }, { status: 503 }); // db.ts has logged it.
     }

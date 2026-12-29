@@ -1,5 +1,6 @@
-// Derives the transparent and avatar versions of Echo from public/echo.png.
+// Derives the transparent and avatar versions of Echo, and the favicon, from public/echo.png.
 // Run again if the artwork changes: node scripts/make-echo-assets.mjs
+import { writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
 const SIZE = 1024;
@@ -49,3 +50,23 @@ const cutout = sharp(data, { raw: { width: SIZE, height: SIZE, channels: 4 } });
 const crop = { left: 124, top: 176, width: 812, height: 703 };
 await cutout.clone().extract(crop).png({ palette: true, quality: 90 }).toFile("public/echo-cutout.png");
 await cutout.clone().extract({ left: 215, top: 215, width: 520, height: 520 }).resize(256).png({ palette: true }).toFile("public/echo-face.png");
+
+// The favicon: the cutout, centred on a transparent square. An .ico is a list of sizes followed by a PNG for each.
+const sizes = [16, 32, 48, 256];
+const icons = await Promise.all(sizes.map((size) =>
+  sharp("public/echo-cutout.png").trim().resize(size, size, { fit: "contain", background: "#0000" }).ensureAlpha().png().toBuffer()));
+const header = Buffer.alloc(6 + 16 * sizes.length);
+header.writeUInt16LE(1, 2);
+header.writeUInt16LE(sizes.length, 4);
+let offset = header.length;
+icons.forEach((icon, index) => {
+  const at = 6 + 16 * index;
+  header.writeUInt8(sizes[index] % 256, at); // 0 stands for 256.
+  header.writeUInt8(sizes[index] % 256, at + 1);
+  header.writeUInt16LE(1, at + 4);
+  header.writeUInt16LE(32, at + 6);
+  header.writeUInt32LE(icon.length, at + 8);
+  header.writeUInt32LE(offset, at + 12);
+  offset += icon.length;
+});
+await writeFile("src/app/favicon.ico", Buffer.concat([header, ...icons]));

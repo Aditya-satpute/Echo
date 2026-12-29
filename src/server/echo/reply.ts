@@ -25,6 +25,7 @@ export async function reply(userId: ObjectId, threadId: string, messageId: strin
   const answered = () => messages.findOne({ userId, threadId, replyTo: messageId });
   const earlier = await answered();
   if (earlier) return toMessage(earlier);
+  env.geminiKey(); // Without one there is no answer, so don't start.
   await checkAllowance(userId);
 
   const lease = randomUUID();

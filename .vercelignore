@@ -1,0 +1,9 @@
+# Replaces .gitignore for uploads with the Vercel CLI. Secrets are set in the Vercel project instead.
+.env*
+.git
+.vercel
+.next
+node_modules
+*.tsbuildinfo
+next-env.d.ts
+images

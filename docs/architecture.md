@@ -83,8 +83,13 @@ when someone else signs in is in [database.md](database.md#sync).
 
 ## Echo's artwork
 
-`make-echo-assets.mjs` cuts the still figure from `public/echo.png`. `make-echo-clips.py` cuts the moving clips (`hello`,
+`make-echo-assets.mjs` cuts the still figure from `public/echo.png`, and makes `src/app/favicon.ico` from it. `make-echo-clips.py` cuts the moving clips (`hello`,
 `thinking`, `reading`) from the videos in `public`. `components/echo.tsx` shows both.
+
+## Hosting
+
+The Vercel project is `visitecho`, for https://visitecho.vercel.app. It is deployed with the Vercel CLI, and `.vercelignore` keeps `.env` and
+local files out of the upload. The variables below are set in the project, and a change needs a new deployment.
 
 ## Environment
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { env } from "./env";
+import { env, MissingGeminiKey } from "./env";
 
 export class GeminiError extends Error {
   constructor(
@@ -111,6 +111,7 @@ export async function generateJson<T>(
         usage: { model, input, output: (result.usageMetadata?.totalTokenCount ?? input) - input },
       };
     } catch (error) {
+      if (error instanceof MissingGeminiKey) throw error;
       failure = error;
       // A wrong key or a malformed request fails the same way everywhere.
       if (error instanceof GeminiError && [400, 401, 403].includes(error.status)) break;

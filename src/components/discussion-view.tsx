@@ -23,6 +23,7 @@ export function DiscussionView() {
   const router = useRouter();
   const params = useSearchParams();
   const { notes, study, threads, createThread, addMessage, deleteThread, createNote } = useStore();
+  const keyMissing = useUi((state) => state.keyMissing);
   const [draft, setDraft] = useState(params.get("ask") ?? "");
   const [thinking, setThinking] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -110,6 +111,7 @@ export function DiscussionView() {
                 {thinking === thread.id && (
                   <li className="animate-rise"><EchoClip clip="thinking" className="w-24" /></li>
                 )}
+                {unanswered && keyMissing && <KeyNeeded />}
                 {unanswered && (
                   <li><button className="btn btn-secondary" disabled={thinking !== null} onClick={() => void answer(thread.id)}>Get Echo’s answer</button></li>
                 )}
@@ -197,6 +199,20 @@ export function DiscussionView() {
       </aside>
     </div>
     </Page>
+  );
+}
+
+/** Shown in place of an answer. Not kept in the discussion, so the question can still be answered later. */
+function KeyNeeded() {
+  return (
+    <li className="flex animate-rise gap-3">
+      <EchoFigure size={48} alt="Echo" className="shrink-0 self-start" />
+      <p className="min-w-0 flex-1 break-words pt-2 text-[16px] leading-6">
+        I need a Gemini API key to keep talking with you. Get one from{" "}
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-primary underline">Google AI Studio</a>,
+        add it to the .env file as GEMINI_API_KEY and restart the app. Then ask me again.
+      </p>
+    </li>
   );
 }
 

@@ -2,6 +2,12 @@
 
 Newest first. Each says what was chosen, why, and what it costs. If one is replaced, mark it "Replaced by" and keep it.
 
+## 2026-12-29: Without a Gemini key, Echo asks for one
+
+A missing key used to look like an outage: Echo matched words and said to try again in a minute, which never helped. Now the person is
+told what to add, and the question stays open. Saving Echo's message in the discussion was the alternative, but it would count as the
+answer and be read back later as part of the conversation. **Cost:** on a public site, visitors would see a message meant for whoever runs it.
+
 ## 2026-12-28: Every new account gets its own copy of nine starter notes
 
 An empty app didn't show what it is for. The server gives the copy once and marks the account, so deleted notes stay deleted in every

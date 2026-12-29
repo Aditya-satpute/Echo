@@ -21,11 +21,13 @@ interface UiState {
   /** Collapsed on large screens. */
   sidebarHidden: boolean;
   saveFailed: boolean;
+  /** The server had no Gemini key the last time Echo was asked. */
+  keyMissing: boolean;
   toast: Toast | null;
   question: Question | null;
   /** Who is signed in. Null until known. */
   person: Person | null;
-  set: (patch: Partial<Pick<UiState, "searchOpen" | "sidebarOpen" | "sidebarHidden" | "saveFailed" | "person">>) => void;
+  set: (patch: Partial<Pick<UiState, "searchOpen" | "sidebarOpen" | "sidebarHidden" | "saveFailed" | "keyMissing" | "person">>) => void;
   notify: (text: string, undo?: () => void) => void;
   dismiss: () => void;
   ask: (question: Question | null) => void;
@@ -39,6 +41,7 @@ export const useUi = create<UiState>((set) => ({
   sidebarOpen: false,
   sidebarHidden: false,
   saveFailed: false,
+  keyMissing: false,
   toast: null,
   question: null,
   person: null,

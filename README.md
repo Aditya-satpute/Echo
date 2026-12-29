@@ -16,7 +16,7 @@ Add a `.env` file:
 | Variable | What it is |
 | --- | --- |
 | `MONGODB_URI`, `MONGODB_DB` | The Atlas connection and database name |
-| `GEMINI_API_KEY` | From Google AI Studio |
+| `GEMINI_API_KEY` | From [Google AI Studio](https://aistudio.google.com/apikey). Without it Echo asks for it instead of answering |
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | An OAuth client of type "Web application" from Google Cloud |
 
@@ -46,7 +46,7 @@ Echo's answers. `npm test` needs neither the app nor a network.
 ## Remaking Echo's artwork
 
 ```bash
-node scripts/make-echo-assets.mjs         # the still figure, from public/echo.png
+node scripts/make-echo-assets.mjs         # the still figure and the favicon, from public/echo.png
 python scripts/make-echo-clips.py         # the moving clips, from the videos in public
 python scripts/make-echo-clips.py reading # only one of them
 ```

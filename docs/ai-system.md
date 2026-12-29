@@ -38,6 +38,9 @@ Our estimate runs slightly high. When it comes near the budget, Gemini's own cou
 reached, the browser sends the last messages, up to 12 notes found by words and the library to `/api/echo` (`direct.ts`), which
 skips steps 1 and 2 and has no memory of other discussions. If Gemini fails too, the browser quotes notes by words and says so.
 
+**No key.** Without `GEMINI_API_KEY`, replies, connections and combining answer with status 424. The browser shows a notification
+that says to add the key, and Echo says the same in the discussion. That message is not saved, so the question can be asked again.
+
 Each answer logs one line, `echo.reply`: timings, tokens per part, what was left out, parts dropped. Never any text.
 
 ## What Echo remembers

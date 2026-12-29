@@ -1,3 +1,4 @@
+import { checkGeminiKey, Declined } from "./ask-server";
 import { titleOf } from "./format";
 import { askEcho, searchNotes, type EchoPrompt } from "./knowledge";
 import { describeLibrary } from "./library";
@@ -26,9 +27,6 @@ export function startDiscussionAbout(noteId: string) {
   });
 }
 
-/** What the server says when it can't answer. `message` is meant for the person. */
-class Declined extends Error {}
-
 async function send(path: string, method: string, body: unknown) {
   const response = await fetch(`/api/${path}`, {
     method,
@@ -36,6 +34,7 @@ async function send(path: string, method: string, body: unknown) {
     body: JSON.stringify(body),
   });
   if (response.ok) return response.json();
+  checkGeminiKey(response);
   const { error } = await response.json().catch(() => ({ error: "" }));
   if (response.status === 409 || response.status === 429) throw new Declined(error);
   throw new Error(`${path}: ${response.status} ${error}`);
@@ -78,19 +77,22 @@ async function answerFromHere(threadId: string): Promise<Message> {
 /**
  * Has Echo answer the last thing the person said, and adds the answer to the discussion. Asking twice is safe: the
  * server keeps one answer per message. Without the database Echo answers from the notes in this browser, and without
- * Gemini it can only quote notes that share words.
+ * Gemini it can only quote notes that share words. If the server has no Gemini key, the message stays unanswered, so it can
+ * be asked again once there is one.
  */
 export async function answerLast(threadId: string) {
   const { threads, notes, study, addMessage } = useStore.getState();
   const thread = threads[threadId];
   const question = thread?.messages.findLast(({ from }) => from === "you");
   if (!thread || !question) return;
+  useUi.getState().set({ keyMissing: false });
   try {
     // The regular sync waits for a pause. Echo needs the message now.
     await send(`threads/${threadId}`, "PUT", thread);
     addMessage(threadId, await answerFrom(threadId, question.id));
   } catch (error) {
     if (error instanceof Declined) {
+      if (useUi.getState().keyMissing) return; // Already told.
       useUi.getState().notify(error.message);
       return;
     }
@@ -100,6 +102,7 @@ export async function answerLast(threadId: string) {
       return;
     } catch (second) {
       if (second instanceof Declined && !second.message.includes("database is back")) {
+        if (useUi.getState().keyMissing) return;
         useUi.getState().notify(second.message);
         return;
       }

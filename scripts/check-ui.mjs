@@ -205,6 +205,22 @@ const checks = {
     await page.locator(".note-editor").getByText("Should I leave my safe job?").waitFor();
     return page;
   },
+  async "no Gemini key"() {
+    const page = await visit("/discussion");
+    // Both ways to an answer, so it also works without a database.
+    const refuse = (route) => route.fulfill({ status: 424, json: { error: "Echo needs a Gemini API key." } });
+    await page.route("**/api/threads/*/reply", refuse);
+    await page.route("**/api/echo", refuse);
+    await page.getByLabel("Message Echo").fill("What do I believe about focus?");
+    await page.keyboard.press("Enter");
+    await page.getByText("Add a Gemini API key to use Echo").waitFor();
+    await page.getByText("I need a Gemini API key to keep talking with you").waitFor();
+    await page.getByRole("button", { name: "Get Echo’s answer" }).waitFor();
+    await page.waitForTimeout(300);
+    await shoot(page, "no-gemini-key");
+    page.problems = page.problems.filter((problem) => !problem.includes("424")); // The refusal itself.
+    return page;
+  },
   async "relations"() {
     const page = await visit("/relations");
     await page.locator("svg g[role=button]").first().waitFor();

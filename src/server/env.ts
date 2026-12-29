@@ -8,6 +8,15 @@ function required(name: string) {
   return value;
 }
 
+/** Echo can't think without a Gemini key. The browser is told, so the person knows what to add. */
+export class MissingGeminiKey extends Error {}
+
+function geminiKey() {
+  const value = read("GEMINI_API_KEY");
+  if (!value) throw new MissingGeminiKey("GEMINI_API_KEY is not set. Add it to .env and restart the server.");
+  return value;
+}
+
 /** Read when used, not on import, so a build works without secrets. */
 export const env = {
   mongoUri: () => required("MONGODB_URI"),
@@ -18,7 +27,7 @@ export const env = {
   googleSecret: () => required("AUTH_GOOGLE_SECRET"),
   /** Where the app is reached, if the request headers don't say it right, such as "https://example.com". */
   publicUrl: () => read("AUTH_URL"),
-  geminiKey: () => required("GEMINI_API_KEY"),
+  geminiKey,
   embeddingModel: () => read("GEMINI_EMBEDDING_MODEL") ?? "gemini-embedding-001",
   /** Answers, rewrites questions and summarises. The second one steps in when the first is overloaded. */
   chatModels: () => [
