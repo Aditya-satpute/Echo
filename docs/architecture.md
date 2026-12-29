@@ -88,7 +88,7 @@ when someone else signs in is in [database.md](database.md#sync).
 
 ## Hosting
 
-The Vercel project is `visitecho`, for https://visitecho.vercel.app. It is deployed with the Vercel CLI, and `.vercelignore` keeps `.env` and
+The Vercel project is `visitecho`, for https://visitecho.vercel.app. Pushing to `main` on GitHub deploys it. For uploads with the Vercel CLI, `.vercelignore` keeps `.env` and
 local files out of the upload. The variables below are set in the project, and a change needs a new deployment.
 
 ## Environment
